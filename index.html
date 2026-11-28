@@ -471,6 +471,17 @@
           </div>
         </div>
 
+        <!-- MY QUEUE ONLY: news articles assigned to the current user — hidden outside My
+             Queue mode, and hidden entirely when empty so Correlated Triage itself never
+             shows an RSS section CVE alerts don't have. -->
+        <div id="myQueueNewsSection" class="hidden rounded-xl border border-cyan-800/50 bg-slate-900/40 overflow-hidden">
+          <div class="p-3 border-b border-slate-800 bg-slate-950/60 flex items-center justify-between">
+            <span class="text-sm font-semibold text-slate-200">Assigned News Articles <span class="text-[11px] text-slate-500 font-normal">(RSS — not CVE correlation)</span></span>
+            <span id="myQueueNewsCount" class="text-[11px] font-mono text-cyan-400 px-1.5 py-0.5 rounded bg-cyan-950/60 border border-cyan-800/50">0</span>
+          </div>
+          <div class="p-3 space-y-2" id="myQueueNewsList"></div>
+        </div>
+
         <!-- CORRELATED ALERTS LIST (Clickable Cards for Deep Dive) -->
         <div class="space-y-3" id="alertsContainer"></div>
       </section>
@@ -2687,7 +2698,7 @@
     }
 
     let currentVersionMajor = 2;
-    let currentVersionMinor = 64;
+    let currentVersionMinor = 65;
     const pendingChanges = [];
 
     const AUDIT_LOG_STORAGE_KEY = 'aegisCtiDemoAuditLog_v1';
@@ -4900,6 +4911,25 @@
       } else {
         status.textContent = `Showing ${Math.min(30, filtered.length)} of ${filtered.length} matched article(s).`;
       }
+
+      renderMyQueueNewsSection();
+      updateMyQueueBadge();
+    }
+
+    // My Queue is Correlated Triage pre-filtered to "assigned to me," but that table only
+    // ever held CVE alerts — assigned RSS articles had nowhere to show up there at all. This
+    // renders a small card section (reusing the same card markup as Threat Intel & KEV) right
+    // above the alerts list, visible only while My Queue mode is active and only when you
+    // actually have something assigned.
+    function renderMyQueueNewsSection() {
+      const section = document.getElementById('myQueueNewsSection');
+      if (!section) return;
+      if (!inMyQueueMode || !currentUser) { section.classList.add('hidden'); return; }
+
+      const assignedToMe = LIVE_NEWS_ITEMS.filter(n => n.assignedTo && n.assignedTo.username === currentUser.username);
+      document.getElementById('myQueueNewsCount').textContent = assignedToMe.length;
+      document.getElementById('myQueueNewsList').innerHTML = renderLiveNewsCards(assignedToMe);
+      section.classList.toggle('hidden', assignedToMe.length === 0);
     }
 
     async function fetchLiveNews() {
@@ -6869,6 +6899,7 @@ Correlation Team does not perform remediation itself.
       switchTab('triage');
       applyFilterStateToControls({ currentFilter: 'all', currentRatingFilter: 'all', currentStatusFilter: 'all', currentAssignFilter: 'mine', search: '' });
       renderAlerts(currentFilter, '');
+      renderMyQueueNewsSection();
     }
 
     // The "Correlated Triage" entry point (sidebar item, header logo/wordmark) — always means
@@ -6883,13 +6914,15 @@ Correlation Team does not perform remediation itself.
       loadFilterStateForCurrentUser();
       switchTab('triage');
       renderAlerts(currentFilter, document.getElementById('triageSearchInput') ? document.getElementById('triageSearchInput').value : '');
+      renderMyQueueNewsSection();
     }
 
     function updateMyQueueBadge() {
       const badge = document.getElementById('badgeMyQueueCount');
       if (!badge) return;
-      const count = currentUser ? MOCK_ALERTS.filter(a => a.assignedTo && a.assignedTo.username === currentUser.username).length : 0;
-      badge.textContent = count;
+      const alertCount = currentUser ? MOCK_ALERTS.filter(a => a.assignedTo && a.assignedTo.username === currentUser.username).length : 0;
+      const newsCount = currentUser ? LIVE_NEWS_ITEMS.filter(n => n.assignedTo && n.assignedTo.username === currentUser.username).length : 0;
+      badge.textContent = alertCount + newsCount;
     }
 
     function renderAssets() {
