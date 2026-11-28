@@ -605,6 +605,10 @@
             <button onclick="filterConnectors('asset')" id="connTab-asset" class="conn-filter-tab px-3 py-1 rounded-md text-sm font-mono bg-slate-800 text-slate-400 hover:text-slate-200 border border-transparent">Asset & Telemetry (<span id="countConnAsset">4</span>)</button>
             <button onclick="filterConnectors('soar')" id="connTab-soar" class="conn-filter-tab px-3 py-1 rounded-md text-sm font-mono bg-slate-800 text-slate-400 hover:text-slate-200 border border-transparent">Triage, SIEM & SOAR (<span id="countConnSoar">4</span>)</button>
             <button onclick="filterConnectors('custom')" id="connTab-custom" class="conn-filter-tab px-3 py-1 rounded-md text-sm font-mono bg-slate-800 text-slate-400 hover:text-slate-200 border border-transparent">Custom Internal APIs (<span id="countConnCustom">3</span>)</button>
+            <span class="h-5 w-px bg-slate-800 mx-0.5"></span>
+            <button onclick="filterConnectors('active')" id="connTab-active" title="Only connectors you've actually toggled on — hides the rest instead of just greying them out" class="conn-filter-tab px-3 py-1 rounded-md text-sm font-mono bg-slate-800 text-slate-400 hover:text-slate-200 border border-transparent">
+              <span class="inline-block h-1.5 w-1.5 rounded-full bg-emerald-400 align-middle mr-1.5"></span><span class="align-middle">Active Only (<span id="countConnActive">0</span>)</span>
+            </button>
           </div>
           <div class="text-sm font-mono text-slate-400 flex items-center gap-2">
             <span>Protocol Support:</span>
@@ -2649,7 +2653,7 @@
     }
 
     let currentVersionMajor = 2;
-    let currentVersionMinor = 62;
+    let currentVersionMinor = 63;
     const pendingChanges = [];
 
     const AUDIT_LOG_STORAGE_KEY = 'aegisCtiDemoAuditLog_v1';
@@ -3859,6 +3863,7 @@
 
       const filtered = MOCK_CONNECTORS.filter(c => {
         if (category === 'all') return true;
+        if (category === 'active') return c.enabled;
         return c.category === category;
       });
 
@@ -3868,8 +3873,15 @@
       document.getElementById('countConnSoar').textContent = MOCK_CONNECTORS.filter(c => c.category === 'soar').length;
       document.getElementById('countConnCustom').textContent = MOCK_CONNECTORS.filter(c => c.category === 'custom').length;
       const enabledConnCount = MOCK_CONNECTORS.filter(c => c.enabled).length;
+      document.getElementById('countConnActive').textContent = enabledConnCount;
       document.getElementById('badgeConnectorsCount').textContent = enabledConnCount;
       animateCountUp(document.getElementById('statConnectedSources'), enabledConnCount, 500);
+
+      if (category === 'active' && filtered.length === 0) {
+        grid.innerHTML = `<div class="col-span-full p-8 text-center border border-dashed border-slate-800 rounded-xl bg-slate-900/20 text-slate-400 text-sm font-mono">Nothing toggled on yet — flip a connector's switch to see it here.</div>`;
+        applyRoleRestrictions();
+        return;
+      }
 
       filtered.forEach(conn => {
         const card = document.createElement('div');
