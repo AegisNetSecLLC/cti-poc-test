@@ -1503,13 +1503,16 @@
 
         <div>
           <label class="block text-[13px] font-mono text-slate-300 mb-1">Lookback Window</label>
-          <select id="connLookback" class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-slate-200 focus:outline-none focus:border-emerald-500 font-mono">
-            <option value="Last 1 Hour">Last 1 Hour</option>
-            <option value="Last 24 Hours" selected>Last 24 Hours</option>
-            <option value="Last 7 Days">Last 7 Days</option>
-            <option value="Last 30 Days">Last 30 Days</option>
-            <option value="All History">All History (no date limit)</option>
-          </select>
+          <div class="rounded-xl bg-slate-950/80 border border-slate-800 p-4 space-y-3">
+            <div class="flex items-center justify-center gap-2">
+              <svg class="w-5 h-5 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+              <span id="connLookbackReadout" class="text-lg font-mono font-bold text-emerald-300 tracking-wide">Last 24 Hours</span>
+            </div>
+            <input type="range" id="connLookback" min="0" max="4" step="1" value="1" oninput="updateLookbackReadout('connLookback')" class="craft-slider w-full">
+            <div class="flex justify-between text-[10px] font-mono text-slate-600 px-0.5">
+              <span>1h</span><span>1d</span><span>7d</span><span>30d</span><span>All</span>
+            </div>
+          </div>
           <p class="text-[12px] text-slate-500 mt-1">How far back this connector looks when it first ingests.</p>
         </div>
 
@@ -1559,13 +1562,16 @@
 
         <div>
           <label class="block text-[13px] font-mono text-slate-300 mb-1">Lookback Window</label>
-          <select id="connConfigLookback" class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-slate-200 focus:outline-none focus:border-emerald-500 font-mono">
-            <option value="Last 1 Hour">Last 1 Hour</option>
-            <option value="Last 24 Hours">Last 24 Hours</option>
-            <option value="Last 7 Days">Last 7 Days</option>
-            <option value="Last 30 Days">Last 30 Days</option>
-            <option value="All History">All History (no date limit)</option>
-          </select>
+          <div class="rounded-xl bg-slate-950/80 border border-slate-800 p-4 space-y-3">
+            <div class="flex items-center justify-center gap-2">
+              <svg class="w-5 h-5 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+              <span id="connConfigLookbackReadout" class="text-lg font-mono font-bold text-emerald-300 tracking-wide">Last 24 Hours</span>
+            </div>
+            <input type="range" id="connConfigLookback" min="0" max="4" step="1" value="1" oninput="updateLookbackReadout('connConfigLookback')" class="craft-slider w-full">
+            <div class="flex justify-between text-[10px] font-mono text-slate-600 px-0.5">
+              <span>1h</span><span>1d</span><span>7d</span><span>30d</span><span>All</span>
+            </div>
+          </div>
           <p class="text-[12px] text-slate-500 mt-1">How far back this connector looks when it ingests — not just how often it checks.</p>
         </div>
 
@@ -1664,13 +1670,16 @@
 
         <div>
           <label class="block text-[13px] font-mono text-slate-300 mb-1">Lookback Window</label>
-          <select id="feedLookback" class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-slate-200 focus:outline-none focus:border-cyan-500 font-mono">
-            <option value="Last 1 Hour">Last 1 Hour</option>
-            <option value="Last 24 Hours" selected>Last 24 Hours</option>
-            <option value="Last 7 Days">Last 7 Days</option>
-            <option value="Last 30 Days">Last 30 Days</option>
-            <option value="All History">All History (no date limit)</option>
-          </select>
+          <div class="rounded-xl bg-slate-950/80 border border-slate-800 p-4 space-y-3">
+            <div class="flex items-center justify-center gap-2">
+              <svg class="w-5 h-5 text-cyan-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+              <span id="feedLookbackReadout" class="text-lg font-mono font-bold text-cyan-300 tracking-wide">Last 24 Hours</span>
+            </div>
+            <input type="range" id="feedLookback" min="0" max="4" step="1" value="1" oninput="updateLookbackReadout('feedLookback')" class="craft-slider w-full">
+            <div class="flex justify-between text-[10px] font-mono text-slate-600 px-0.5">
+              <span>1h</span><span>1d</span><span>7d</span><span>30d</span><span>All</span>
+            </div>
+          </div>
           <p class="text-[12px] text-slate-500 mt-1">How far back this feed looks when it ingests — not just how often it checks.</p>
         </div>
 
@@ -2640,7 +2649,7 @@
     }
 
     let currentVersionMajor = 2;
-    let currentVersionMinor = 61;
+    let currentVersionMinor = 62;
     const pendingChanges = [];
 
     const AUDIT_LOG_STORAGE_KEY = 'aegisCtiDemoAuditLog_v1';
@@ -3987,6 +3996,35 @@
       document.getElementById('cadenceReadout').textContent = `Every ${CADENCE_STEPS[idx].label}`;
     }
 
+    // Lookback window — same craft-slider widget as the cadence dial, but these steps carry
+    // the literal "Last X" strings every connector/feed save path already reads as `.value`
+    // (and the backend's own lookbackToHours() already parses), so no save/load logic
+    // elsewhere has to change — only how the value is picked gets replaced.
+    const LOOKBACK_STEPS = [
+      { value: 'Last 1 Hour', label: 'Last 1 Hour' },
+      { value: 'Last 24 Hours', label: 'Last 24 Hours' },
+      { value: 'Last 7 Days', label: 'Last 7 Days' },
+      { value: 'Last 30 Days', label: 'Last 30 Days' },
+      { value: 'All History', label: 'All History (no date limit)' }
+    ];
+
+    function getLookbackValue(sliderId) {
+      const idx = parseInt(document.getElementById(sliderId).value, 10);
+      return LOOKBACK_STEPS[idx].value;
+    }
+
+    function setLookbackValue(sliderId, value) {
+      const idx = LOOKBACK_STEPS.findIndex(s => s.value === value);
+      document.getElementById(sliderId).value = idx === -1 ? 1 : idx;
+      updateLookbackReadout(sliderId);
+    }
+
+    function updateLookbackReadout(sliderId) {
+      const idx = parseInt(document.getElementById(sliderId).value, 10);
+      const readout = document.getElementById(sliderId + 'Readout');
+      if (readout) readout.textContent = LOOKBACK_STEPS[idx].label;
+    }
+
     function openConnectorConfigModal(id) {
       const conn = MOCK_CONNECTORS.find(c => c.id === id);
       if (!conn) return;
@@ -3999,7 +4037,7 @@
       document.getElementById('connConfigCadenceSlider').value = stepIdx;
       updateCadenceReadout();
 
-      document.getElementById('connConfigLookback').value = conn.lookbackWindow || 'Last 24 Hours';
+      setLookbackValue('connConfigLookback', conn.lookbackWindow || 'Last 24 Hours');
       document.getElementById('connConfigSeverity').value = (conn.ingestFilter && conn.ingestFilter.minSeverity) || 'all';
       document.getElementById('connConfigKeywords').value = (conn.ingestFilter && conn.ingestFilter.keywords) || '';
 
@@ -4026,7 +4064,7 @@
       const step = CADENCE_STEPS[stepIdx];
       conn.pollCadence = `Every ${step.label}`;
       conn.syncIntervalHours = step.hours;
-      conn.lookbackWindow = document.getElementById('connConfigLookback').value;
+      conn.lookbackWindow = getLookbackValue('connConfigLookback');
       conn.ingestFilter = {
         minSeverity: document.getElementById('connConfigSeverity').value,
         keywords: document.getElementById('connConfigKeywords').value.trim()
@@ -4063,6 +4101,7 @@
     function openAddConnectorModal(preferredCategory = 'custom') {
       document.getElementById('addConnectorModal').classList.remove('hidden');
       document.getElementById('connectorForm').reset();
+      updateLookbackReadout('connLookback'); // native form.reset() doesn't fire input events
       document.getElementById('testResultBanner').classList.add('hidden');
       if (preferredCategory) {
         document.getElementById('connCategory').value = preferredCategory;
@@ -4146,7 +4185,7 @@
       const url = document.getElementById('connUrl').value;
       const cadence = document.getElementById('connCadence').value;
       const parser = document.getElementById('connParser').value;
-      const lookback = document.getElementById('connLookback').value;
+      const lookback = getLookbackValue('connLookback');
       const isLiveNvd = url.includes('services.nvd.nist.gov');
 
       const newId = 'conn-' + (MOCK_CONNECTORS.length + 1);
@@ -5322,6 +5361,7 @@
     function openAddFeedModal() {
       editingFeedId = null;
       document.getElementById('feedForm').reset();
+      updateLookbackReadout('feedLookback'); // native form.reset() doesn't fire input events
       document.getElementById('feedModalTitle').textContent = 'SUBSCRIBE TO STIX / TAXII / RSS FEED';
       document.getElementById('btnSaveFeed').textContent = 'Subscribe to Feed';
       document.getElementById('feedTestResultBanner').classList.add('hidden');
@@ -5340,7 +5380,7 @@
       document.getElementById('feedUrl').value = feed.url;
       document.getElementById('feedDesc').value = feed.desc || '';
       document.getElementById('feedCadence').value = feed.cadence;
-      document.getElementById('feedLookback').value = feed.lookbackWindow || 'Last 24 Hours';
+      setLookbackValue('feedLookback', feed.lookbackWindow || 'Last 24 Hours');
       document.getElementById('feedMinSeverity').value = (feed.ingestFilter && feed.ingestFilter.minSeverity) || 'all';
       document.getElementById('feedKeywords').value = (feed.ingestFilter && feed.ingestFilter.keywords) || '';
       document.getElementById('feedTestResultBanner').classList.add('hidden');
@@ -5383,7 +5423,7 @@
       const url = document.getElementById('feedUrl').value;
       const desc = document.getElementById('feedDesc').value;
       const cadence = document.getElementById('feedCadence').value;
-      const lookbackWindow = document.getElementById('feedLookback').value;
+      const lookbackWindow = getLookbackValue('feedLookback');
       const ingestFilter = {
         minSeverity: document.getElementById('feedMinSeverity').value,
         keywords: document.getElementById('feedKeywords').value.trim()
