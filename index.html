@@ -2246,6 +2246,40 @@
 
     const MOCK_CONNECTORS = [];
 
+    // Decorative connectors (everything above) have no real backend behind them, so their
+    // on/off toggle and Config-modal edits only ever lived in this array in memory — a
+    // reload silently reset all 16 back to this file's hardcoded `enabled: true` defaults,
+    // even though the live ones (NVD/RSS, merged in below) correctly keep their real state
+    // via the backend. Persist the mock ones to localStorage the same way MOCK_USERS does.
+    const CONNECTOR_STATE_STORAGE_KEY = 'aegisCtiDemoConnectorState_v1';
+
+    function saveConnectorStateToStorage() {
+      try {
+        const state = {};
+        MOCK_CONNECTORS.forEach(c => {
+          if (c.isLiveSource) return; // real backend is the source of truth for these
+          state[c.id] = { enabled: c.enabled, pollCadence: c.pollCadence, lookbackWindow: c.lookbackWindow, ingestFilter: c.ingestFilter };
+        });
+        localStorage.setItem(CONNECTOR_STATE_STORAGE_KEY, JSON.stringify(state));
+      } catch (e) { /* storage unavailable — demo still works for this session only */ }
+    }
+
+    function loadConnectorStateFromStorage() {
+      try {
+        const raw = localStorage.getItem(CONNECTOR_STATE_STORAGE_KEY);
+        if (!raw) return;
+        const state = JSON.parse(raw);
+        MOCK_CONNECTORS.forEach(c => {
+          const saved = state[c.id];
+          if (!saved || c.isLiveSource) return;
+          c.enabled = !!saved.enabled;
+          if (saved.pollCadence) c.pollCadence = saved.pollCadence;
+          if (saved.lookbackWindow) c.lookbackWindow = saved.lookbackWindow;
+          if (saved.ingestFilter) c.ingestFilter = saved.ingestFilter;
+        });
+      } catch (e) { /* ignore corrupt/blocked storage, fall back to seeded defaults */ }
+    }
+
     const MOCK_ASSETS = [];
 
     const MOCK_FEEDS = [];
@@ -2653,7 +2687,7 @@
     }
 
     let currentVersionMajor = 2;
-    let currentVersionMinor = 63;
+    let currentVersionMinor = 64;
     const pendingChanges = [];
 
     const AUDIT_LOG_STORAGE_KEY = 'aegisCtiDemoAuditLog_v1';
@@ -3952,6 +3986,7 @@
       const conn = MOCK_CONNECTORS.find(c => c.id === id);
       if (!conn) return;
       conn.enabled = !conn.enabled;
+      saveConnectorStateToStorage();
       renderConnectors();
       logChange(conn.enabled ? 'Connector Enabled' : 'Connector Disabled', conn.name);
       showToast(`${conn.name} ${conn.enabled ? 'enabled' : 'disabled'}.`, conn.enabled ? 'success' : 'info');
@@ -4101,6 +4136,7 @@
         }
       }
 
+      saveConnectorStateToStorage();
       renderConnectors();
       logChange('Connector Config Updated', `${conn.name} — ${conn.pollCadence}, looking back ${conn.lookbackWindow}, ${describeIngestFilter(conn.ingestFilter, conn.liveType === "rss")}`);
       closeConnectorConfigModal();
@@ -7095,6 +7131,7 @@ Correlation Team does not perform remediation itself.
       restoreSessionFromStorage();
       loadAlertRulesFromStorage();
       loadAuditLogFromStorage();
+      loadConnectorStateFromStorage();
       initAlertRemediationFields();
       loadRemediationFromStorage();
       renderAlerts();
