@@ -2259,9 +2259,11 @@
 
     // Decorative connectors (everything above) have no real backend behind them, so their
     // on/off toggle and Config-modal edits only ever lived in this array in memory — a
-    // reload silently reset all 16 back to this file's hardcoded `enabled: true` defaults,
-    // even though the live ones (NVD/RSS, merged in below) correctly keep their real state
-    // via the backend. Persist the mock ones to localStorage the same way MOCK_USERS does.
+    // reload used to silently reset all 16 back to this file's hardcoded defaults, even
+    // though the live ones (NVD/RSS, merged in below) correctly keep their real state via
+    // the backend. They now default to OFF (only the real, backend-registered connectors
+    // default on), and whatever a user actually flips is persisted the same way MOCK_USERS
+    // is — so "Active Only" reflects what's genuinely in use, not a decorative preset.
     const CONNECTOR_STATE_STORAGE_KEY = 'aegisCtiDemoConnectorState_v1';
 
     function saveConnectorStateToStorage() {
@@ -2698,7 +2700,7 @@
     }
 
     let currentVersionMajor = 2;
-    let currentVersionMinor = 65;
+    let currentVersionMinor = 66;
     const pendingChanges = [];
 
     const AUDIT_LOG_STORAGE_KEY = 'aegisCtiDemoAuditLog_v1';
