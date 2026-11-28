@@ -1222,8 +1222,9 @@
             <button type="button" data-write-action onclick="clearAuditLog()" class="text-[12px] text-slate-500 hover:text-rose-400 font-mono transition">Clear</button>
           </div>
           <div class="p-4 space-y-3">
-            <input id="auditLogFilter" type="text" oninput="renderAuditLogList(this.value)" class="w-full px-3 py-2 rounded-lg bg-slate-950/80 border border-slate-700 text-sm text-slate-200 focus:outline-none focus:border-cyan-500" placeholder="Filter by action, detail, or user...">
-            <div class="space-y-1.5 max-h-80 overflow-y-auto" id="auditLogList"></div>
+            <input id="auditLogFilter" type="text" oninput="currentPageNum.audit = 1; renderAuditLogList(this.value)" class="w-full px-3 py-2 rounded-lg bg-slate-950/80 border border-slate-700 text-sm text-slate-200 focus:outline-none focus:border-cyan-500" placeholder="Filter by action, detail, or user...">
+            <div class="space-y-1.5" id="auditLogList"></div>
+            <div id="auditLogPagination"></div>
           </div>
         </div>
         </div>
@@ -2700,7 +2701,7 @@
     }
 
     let currentVersionMajor = 2;
-    let currentVersionMinor = 66;
+    let currentVersionMinor = 67;
     const pendingChanges = [];
 
     const AUDIT_LOG_STORAGE_KEY = 'aegisCtiDemoAuditLog_v1';
@@ -2734,6 +2735,7 @@
 
     function renderAuditLogList(filterText) {
       const list = document.getElementById('auditLogList');
+      const paginationEl = document.getElementById('auditLogPagination');
       if (!list) return;
       const query = (filterText || '').trim().toLowerCase();
       const entries = auditLog
@@ -2743,10 +2745,12 @@
 
       if (entries.length === 0) {
         list.innerHTML = `<div class="p-4 text-center text-[13px] font-mono text-slate-500 border border-dashed border-slate-800 rounded-lg">${query ? 'No activity matches that filter.' : 'No activity recorded yet.'}</div>`;
+        if (paginationEl) paginationEl.innerHTML = '';
         return;
       }
 
-      list.innerHTML = entries.map(entry => `
+      const page = paginate('audit', entries.length);
+      list.innerHTML = entries.slice(page.startIdx, page.endIdx).map(entry => `
         <div class="flex items-start gap-2.5 px-3 py-2 rounded-lg bg-slate-950/50 border border-slate-800/80">
           <span class="mt-1.5">${CHANGE_TYPE_ICON[entry.type] || '<span class="inline-block h-2 w-2 rounded-full bg-slate-600"></span>'}</span>
           <div class="flex-1 min-w-0">
@@ -2759,6 +2763,7 @@
           </div>
         </div>
       `).join('');
+      if (paginationEl) paginationEl.innerHTML = page.html;
     }
 
     // Genuine platform configuration changes — adding/editing a connector, feed, or alert
@@ -3813,7 +3818,8 @@
         return;
       }
 
-      filtered.forEach(alert => {
+      const page = paginate('triage', filtered.length);
+      filtered.slice(page.startIdx, page.endIdx).forEach(alert => {
         const isCritical = alert.riskScore >= 85;
         const scoreColor = isCritical ? 'text-rose-400 border-rose-500/50 bg-rose-950/40' : (alert.riskScore >= 60 ? 'text-amber-400 border-amber-500/50 bg-amber-950/40' : 'text-slate-400 border-slate-700 bg-slate-900');
         const badgeColor = isCritical ? 'bg-rose-500/20 text-rose-300 border-rose-500/40' : (alert.riskScore >= 60 ? 'bg-amber-500/20 text-amber-300 border-amber-500/40' : 'bg-slate-800 text-slate-300 border-slate-700');
@@ -3898,6 +3904,9 @@
         `;
         container.appendChild(card);
       });
+      const paginationFooter = document.createElement('div');
+      paginationFooter.innerHTML = page.html;
+      container.appendChild(paginationFooter);
       applyRoleRestrictions();
     }
 
@@ -4083,6 +4092,87 @@
       const idx = parseInt(document.getElementById(sliderId).value, 10);
       const readout = document.getElementById(sliderId + 'Readout');
       if (readout) readout.textContent = LOOKBACK_STEPS[idx].label;
+    }
+
+    // ==========================================
+    // SHARED PAGINATION — Correlated Triage/My Queue, Live Critical News, and the Audit Log
+    // can each realistically grow into the hundreds or thousands with nothing capping them
+    // (News was hardcoded to a silent "first 30, no way to see more"; Triage and Audit Log
+    // had no cap at all — just an ever-taller page). One shared "Show: N  ‹ Page X of Y ›"
+    // control, keyed per view, replaces all three independently.
+    // ==========================================
+    const PAGE_SIZE_OPTIONS = [10, 25, 50, 100, 250];
+    const PAGE_SIZE_STORAGE_KEY = 'aegisCtiDemoPageSizes_v1';
+    let pageSizes = { triage: 25, news: 25, audit: 25 };
+    let currentPageNum = { triage: 1, news: 1, audit: 1 };
+
+    function loadPageSizesFromStorage() {
+      try {
+        const raw = localStorage.getItem(PAGE_SIZE_STORAGE_KEY);
+        if (!raw) return;
+        const saved = JSON.parse(raw);
+        // "All" is stored as the string 'all', not Infinity — JSON.stringify(Infinity) is
+        // `null`, which would silently fail to round-trip and fall back to the default.
+        Object.keys(pageSizes).forEach(k => { if (saved[k]) pageSizes[k] = saved[k] === 'all' ? Infinity : saved[k]; });
+      } catch (e) { /* ignore corrupt/blocked storage, fall back to defaults */ }
+    }
+
+    function savePageSizesToStorage() {
+      try {
+        const toSave = {};
+        Object.keys(pageSizes).forEach(k => { toSave[k] = Number.isFinite(pageSizes[k]) ? pageSizes[k] : 'all'; });
+        localStorage.setItem(PAGE_SIZE_STORAGE_KEY, JSON.stringify(toSave));
+      } catch (e) { /* storage unavailable — still works for this session */ }
+    }
+
+    const PAGINATED_VIEW_RENDERERS = {
+      triage: () => renderAlerts(),
+      news: () => renderLiveNewsList(),
+      audit: () => renderAuditLogList(document.getElementById('auditLogFilter') ? document.getElementById('auditLogFilter').value : '')
+    };
+
+    function setPageSize(view, value) {
+      pageSizes[view] = value === 'all' ? Infinity : parseInt(value, 10);
+      currentPageNum[view] = 1;
+      savePageSizesToStorage();
+      PAGINATED_VIEW_RENDERERS[view]();
+    }
+
+    function setPageNum(view, page) {
+      currentPageNum[view] = Math.max(1, page);
+      PAGINATED_VIEW_RENDERERS[view]();
+    }
+
+    // Returns the slice indices for the current page AND the controls markup, in one call,
+    // so every caller stays in sync (can't slice one range but render controls for another).
+    function paginate(view, totalItems) {
+      const size = pageSizes[view] || 25;
+      const totalPages = Number.isFinite(size) ? Math.max(1, Math.ceil(totalItems / size)) : 1;
+      if (currentPageNum[view] > totalPages) currentPageNum[view] = totalPages;
+      const page = currentPageNum[view];
+      const startIdx = Number.isFinite(size) ? (page - 1) * size : 0;
+      const endIdx = Number.isFinite(size) ? Math.min(startIdx + size, totalItems) : totalItems;
+
+      const sizeOptionsHtml = PAGE_SIZE_OPTIONS.map(n =>
+        `<option value="${n}" ${size === n ? 'selected' : ''}>${n}</option>`
+      ).join('') + `<option value="all" ${!Number.isFinite(size) ? 'selected' : ''}>All</option>`;
+
+      const html = totalItems === 0 ? '' : `
+        <div class="flex flex-wrap items-center justify-between gap-3 px-1 pt-3 text-[12px] font-mono text-slate-500">
+          <div class="flex items-center gap-2">
+            <span>Show</span>
+            <select onchange="setPageSize('${view}', this.value)" class="bg-slate-950 border border-slate-800 rounded-md px-2 py-1 text-slate-300 focus:outline-none focus:border-cyan-500">${sizeOptionsHtml}</select>
+            <span>of ${totalItems}</span>
+          </div>
+          ${totalPages > 1 ? `
+          <div class="flex items-center gap-1.5">
+            <button type="button" onclick="setPageNum('${view}', ${page - 1})" ${page <= 1 ? 'disabled' : ''} class="px-2 py-1 rounded-md border border-slate-800 ${page <= 1 ? 'text-slate-700 cursor-not-allowed' : 'text-slate-300 hover:bg-slate-800 hover:border-slate-700'} transition">‹ Prev</button>
+            <span>Page ${page} of ${totalPages}</span>
+            <button type="button" onclick="setPageNum('${view}', ${page + 1})" ${page >= totalPages ? 'disabled' : ''} class="px-2 py-1 rounded-md border border-slate-800 ${page >= totalPages ? 'text-slate-700 cursor-not-allowed' : 'text-slate-300 hover:bg-slate-800 hover:border-slate-700'} transition">Next ›</button>
+          </div>` : ''}
+        </div>
+      `;
+      return { startIdx, endIdx, html };
     }
 
     function openConnectorConfigModal(id) {
@@ -4785,11 +4875,13 @@
 
     function setNewsSort(val) {
       newsSortMode = val;
+      currentPageNum.news = 1;
       renderLiveNewsList();
     }
 
     function setNewsSearch(val) {
       newsSearchText = val;
+      currentPageNum.news = 1;
       renderLiveNewsList();
       renderNewsSearchSuggestions();
     }
@@ -4798,6 +4890,7 @@
       if (kind === 'source') newsFilterSource = val;
       else if (kind === 'status') newsFilterStatus = val;
       else if (kind === 'assign') newsFilterAssign = val;
+      currentPageNum.news = 1;
       renderLiveNewsList();
     }
 
@@ -4806,6 +4899,7 @@
       const src = document.getElementById('newsFilterSourceSelect'); if (src) src.value = '';
       const st = document.getElementById('newsFilterStatusSelect'); if (st) st.value = '';
       const asg = document.getElementById('newsFilterAssignSelect'); if (asg) asg.value = '';
+      currentPageNum.news = 1;
       renderLiveNewsList();
     }
 
@@ -4904,14 +4998,15 @@
 
       updateNewsRefineOptions();
       const filtered = filterAndSortNewsItems();
-      list.innerHTML = renderLiveNewsCards(filtered.slice(0, 30));
+      const page = paginate('news', filtered.length);
+      list.innerHTML = renderLiveNewsCards(filtered.slice(page.startIdx, page.endIdx)) + page.html;
 
       if (!LIVE_NEWS_ITEMS.length) {
         status.textContent = 'Not pulled yet this session — syncing a live RSS connector under Connectors & APIs will populate this automatically.';
       } else if (filtered.length !== LIVE_NEWS_ITEMS.length) {
-        status.textContent = `Showing ${Math.min(30, filtered.length)} of ${filtered.length} matching article(s) (${LIVE_NEWS_ITEMS.length} total ingested).`;
+        status.textContent = `${filtered.length} matching article(s) (${LIVE_NEWS_ITEMS.length} total ingested).`;
       } else {
-        status.textContent = `Showing ${Math.min(30, filtered.length)} of ${filtered.length} matched article(s).`;
+        status.textContent = `${filtered.length} matched article(s).`;
       }
 
       renderMyQueueNewsSection();
@@ -6788,12 +6883,14 @@ Correlation Team does not perform remediation itself.
         btn.className = 'filter-chip px-3 py-1 rounded-md text-sm font-mono bg-slate-800 text-slate-400 hover:text-slate-200 border border-transparent';
       });
       document.getElementById('filter-' + type).className = 'filter-chip px-3 py-1 rounded-md text-sm font-mono bg-cyan-500/20 text-cyan-300 border border-cyan-500/40';
+      currentPageNum.triage = 1;
       renderAlerts(type, document.getElementById('triageSearchInput').value);
       saveFilterStateForCurrentUser();
     }
 
     function filterAlerts() {
       const search = document.getElementById('triageSearchInput').value;
+      currentPageNum.triage = 1;
       renderAlerts(currentFilter, search);
       saveFilterStateForCurrentUser();
     }
@@ -6806,6 +6903,7 @@ Correlation Team does not perform remediation itself.
     function setRatingFilter(value) {
       currentRatingFilter = value;
       updateRefineClearButtonVisibility();
+      currentPageNum.triage = 1;
       renderAlerts(currentFilter, document.getElementById('triageSearchInput').value);
       saveFilterStateForCurrentUser();
     }
@@ -6813,6 +6911,7 @@ Correlation Team does not perform remediation itself.
     function setStatusFilter(value) {
       currentStatusFilter = value;
       updateRefineClearButtonVisibility();
+      currentPageNum.triage = 1;
       renderAlerts(currentFilter, document.getElementById('triageSearchInput').value);
       saveFilterStateForCurrentUser();
     }
@@ -6820,6 +6919,7 @@ Correlation Team does not perform remediation itself.
     function setAssignFilter(value) {
       currentAssignFilter = value;
       updateRefineClearButtonVisibility();
+      currentPageNum.triage = 1;
       renderAlerts(currentFilter, document.getElementById('triageSearchInput').value);
       saveFilterStateForCurrentUser();
     }
@@ -6832,6 +6932,7 @@ Correlation Team does not perform remediation itself.
       document.getElementById('statusFilterSelect').value = 'all';
       document.getElementById('assignFilterSelect').value = 'all';
       updateRefineClearButtonVisibility();
+      currentPageNum.triage = 1;
       renderAlerts(currentFilter, document.getElementById('triageSearchInput').value);
       saveFilterStateForCurrentUser();
     }
@@ -7167,6 +7268,7 @@ Correlation Team does not perform remediation itself.
       loadAlertRulesFromStorage();
       loadAuditLogFromStorage();
       loadConnectorStateFromStorage();
+      loadPageSizesFromStorage();
       initAlertRemediationFields();
       loadRemediationFromStorage();
       renderAlerts();
