@@ -1830,8 +1830,11 @@
           <span id="approvalChainStatusBadge" class="text-[11px] font-mono font-bold px-2 py-0.5 rounded-full border"></span>
         </div>
         <div id="approvalChainSteps" class="space-y-1.5"></div>
-        <div id="approvalChainResubmitRow" class="hidden mt-2.5">
+        <div id="approvalChainResubmitRow" class="hidden mt-2.5 flex items-center gap-2 flex-wrap">
           <button type="button" onclick="resubmitApproval()" class="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold transition">↻ Fix applied — resubmit to same reviewer</button>
+        </div>
+        <div id="approvalChainCancelRow" class="hidden mt-2.5">
+          <button type="button" onclick="confirmCancelApproval()" class="text-xs text-red-400 hover:text-red-300 hover:underline font-mono">✕ Cancel this approval chain</button>
         </div>
       </div>
 
@@ -2734,7 +2737,7 @@
     }
 
     let currentVersionMajor = 2;
-    let currentVersionMinor = 68;
+    let currentVersionMinor = 69;
     const pendingChanges = [];
 
     const AUDIT_LOG_STORAGE_KEY = 'aegisCtiDemoAuditLog_v1';
@@ -6954,6 +6957,9 @@ Correlation Team does not perform remediation itself.
       } else if (data.chain.status === 'rejected') {
         badge.textContent = 'REJECTED';
         badge.className = 'text-[11px] font-mono font-bold px-2 py-0.5 rounded-full border bg-red-950 text-red-400 border-red-700';
+      } else if (data.chain.status === 'cancelled') {
+        badge.textContent = 'CANCELLED';
+        badge.className = 'text-[11px] font-mono font-bold px-2 py-0.5 rounded-full border bg-slate-800 text-slate-400 border-slate-600';
       } else {
         badge.textContent = 'IN PROGRESS';
         badge.className = 'text-[11px] font-mono font-bold px-2 py-0.5 rounded-full border bg-sky-950 text-sky-400 border-sky-700';
@@ -6975,6 +6981,8 @@ Correlation Team does not perform remediation itself.
       } else {
         resubmitRow.classList.add('hidden');
       }
+
+      document.getElementById('approvalChainCancelRow').classList.toggle('hidden', data.chain.status !== 'pending');
 
       // A chain already in progress blocks starting a second one (the backend enforces this
       // too — this just saves the user from hitting that 409 after filling out the picker).
@@ -7098,6 +7106,28 @@ Correlation Team does not perform remediation itself.
         renderApprovalChainPanel();
       } catch (e) {
         showToast(`Could not resubmit — ${e.message}`, 'error');
+      }
+    }
+
+    function confirmCancelApproval() {
+      if (!activeMemoAlertId) return;
+      showMockModal(
+        'Cancel Approval Chain?',
+        'This stops the review in progress for everyone in the chain — including whoever currently has it. They\'ll get a short email letting them know no action is needed. This can\'t be undone; you\'d need to start a new chain to try again.',
+        () => cancelApprovalChain()
+      );
+    }
+
+    async function cancelApprovalChain() {
+      try {
+        const res = await fetch(`${LIVE_API_BASE}/memo/${encodeURIComponent(activeMemoAlertId)}/cancel-approval`, { method: 'POST' });
+        const result = await res.json();
+        if (!res.ok) throw new Error(result.error || 'could not cancel');
+        showToast('Approval chain cancelled.', 'success');
+        logActivity('Threat Memo Approval Cancelled', `${activeMemoAlertId} — chain cancelled by sender`);
+        renderApprovalChainPanel();
+      } catch (e) {
+        showToast(`Could not cancel — ${e.message}`, 'error');
       }
     }
 
