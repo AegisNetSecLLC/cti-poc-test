@@ -1823,6 +1823,18 @@
         <button type="button" id="btnResetMemoDraft" onclick="resetMemoDraft()" class="hidden text-[12px] text-cyan-400 hover:underline font-mono">↺ Reset to generated version</button>
       </div>
 
+      <!-- Approval Chain Status — hidden until a chain exists for this memo -->
+      <div id="approvalChainPanel" class="hidden px-4 py-3 border-b border-slate-800 bg-slate-950/50">
+        <div class="flex items-center justify-between gap-2 mb-2">
+          <span class="text-[11px] font-mono text-slate-400">APPROVAL CHAIN</span>
+          <span id="approvalChainStatusBadge" class="text-[11px] font-mono font-bold px-2 py-0.5 rounded-full border"></span>
+        </div>
+        <div id="approvalChainSteps" class="space-y-1.5"></div>
+        <div id="approvalChainResubmitRow" class="hidden mt-2.5">
+          <button type="button" onclick="resubmitApproval()" class="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold transition">↻ Fix applied — resubmit to same reviewer</button>
+        </div>
+      </div>
+
       <textarea id="memoBody" readonly oninput="memoManuallyEdited = true" class="flex-1 p-5 overflow-y-auto font-mono text-sm leading-relaxed text-slate-200 whitespace-pre-wrap bg-[#0d1119] border-0 resize-none focus:outline-none focus:ring-1 focus:ring-indigo-600/60"></textarea>
 
       <div class="p-4 border-t border-slate-800 bg-slate-950/60 flex items-center justify-between gap-2 flex-wrap">
@@ -1832,10 +1844,31 @@
           <button type="button" onclick="downloadMemoDocx()" title="Saves a formatted Word document (with the risk gauge image) to your computer. No network, no email sent." class="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm transition">Download .docx</button>
           <button type="button" onclick="emailMemo()" id="btnEmailMemo" title="Opens your own email app with this memo pre-filled, sent as you. Also downloads a matching .docx, since mailto can't auto-attach — drag it into your draft." class="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm font-semibold transition">Email (local client)</button>
           <button type="button" onclick="sendMemoViaAegis()" id="btnSendMemoAegis" title="Fully automated: sends this memo with the .docx attached via AegisCTI's own email address. Needs a valid recipient above — nothing to do afterward, but it won't look like it came from you personally." class="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm font-semibold transition">Send via AegisCTI</button>
+          <button type="button" onclick="openSendForApprovalModal()" id="btnSendForApproval" title="Routes this memo through an ordered reviewer chain before it ships. Only the current reviewer is ever emailed — each Approve moves it to the next person, Revise sends it back to you without losing their place in line, and Reject stops the whole chain." class="px-3.5 py-2 rounded-lg bg-gradient-to-r from-purple-600 to-cyan-600 hover:brightness-110 text-white text-sm font-semibold transition">Send for Approval</button>
           <button type="button" onclick="copyMemoToClipboard()" id="btnCopyMemo" title="Copies the memo text to your clipboard — paste into Teams, a ticket, Slack, or anywhere else." class="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm font-semibold transition">Copy to Clipboard</button>
         </div>
       </div>
 
+    </div>
+  </div>
+
+  <!-- SEND FOR APPROVAL MODAL -->
+  <div id="sendForApprovalModal" class="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+    <div class="bg-[#0b0f19] border border-slate-700 w-full max-w-md rounded-2xl p-5 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <h3 class="text-base font-semibold text-white">Send for Approval</h3>
+        <button onclick="closeSendForApprovalModal()" class="text-slate-400 hover:text-white">✕</button>
+      </div>
+      <p class="text-xs text-slate-400 leading-relaxed">Pick reviewers in order — reorder as needed. Only the first reviewer is emailed; each Approve notifies the next one automatically.</p>
+      <div class="flex items-center gap-2">
+        <select id="approvalReviewerPicker" class="flex-1 px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-sm text-slate-200 focus:outline-none focus:border-indigo-500"></select>
+        <button type="button" onclick="addApprovalReviewer()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-semibold transition">+ Add</button>
+      </div>
+      <div id="approvalReviewerList" class="space-y-1.5 max-h-56 overflow-y-auto"></div>
+      <div class="flex justify-end gap-2 pt-2 border-t border-slate-800">
+        <button onclick="closeSendForApprovalModal()" class="px-3 py-1.5 rounded-lg text-sm bg-slate-800 text-slate-300 hover:bg-slate-700">Cancel</button>
+        <button onclick="submitSendForApproval()" id="btnConfirmSendForApproval" class="px-3.5 py-1.5 rounded-lg text-sm font-semibold bg-gradient-to-r from-purple-600 to-cyan-600 hover:brightness-110 text-white transition">Send to First Reviewer</button>
+      </div>
     </div>
   </div>
 
@@ -2701,7 +2734,7 @@
     }
 
     let currentVersionMajor = 2;
-    let currentVersionMinor = 67;
+    let currentVersionMinor = 68;
     const pendingChanges = [];
 
     const AUDIT_LOG_STORAGE_KEY = 'aegisCtiDemoAuditLog_v1';
@@ -6402,6 +6435,7 @@ OWNING TEAM:       ${alert.owningTeam || 'Unassigned'}  (action required)`
       document.querySelectorAll('#threatMemoModal .risk-pill').forEach(btn => { btn.disabled = false; });
 
       document.getElementById('threatMemoModal').classList.remove('hidden');
+      renderApprovalChainPanel();
     }
 
     function toggleMemoEditMode() {
@@ -6871,6 +6905,199 @@ Correlation Team does not perform remediation itself.
       } finally {
         btn.disabled = false;
         btn.textContent = 'Send via AegisCTI';
+      }
+    }
+
+    // ==========================================
+    // THREAT MEMO APPROVAL WORKFLOW
+    // ==========================================
+    const APPROVAL_STATUS_LABEL = {
+      not_reached: 'Not reached yet', pending: 'Awaiting review', approved: 'Approved',
+      revise_requested: 'Revision requested', rejected: 'Rejected', skipped: 'Skipped'
+    };
+    const APPROVAL_STATUS_DOT_CLASS = {
+      not_reached: 'bg-slate-800 border-slate-600 text-slate-500',
+      pending: 'bg-sky-950 border-sky-700 text-sky-400',
+      approved: 'bg-emerald-950 border-emerald-700 text-emerald-400',
+      revise_requested: 'bg-amber-950 border-amber-700 text-amber-400',
+      rejected: 'bg-red-950 border-red-700 text-red-400',
+      skipped: 'bg-slate-800 border-slate-600 text-slate-500'
+    };
+    const APPROVAL_STATUS_DOT_CHAR = { not_reached: '—', pending: '…', approved: '✓', revise_requested: '✎', rejected: '✕', skipped: '—' };
+    let pendingApprovalReviewers = [];
+
+    async function renderApprovalChainPanel() {
+      const panel = document.getElementById('approvalChainPanel');
+      const sendBtn = document.getElementById('btnSendForApproval');
+      if (!activeMemoAlertId) { panel.classList.add('hidden'); return; }
+      let data;
+      try {
+        const res = await fetch(`${LIVE_API_BASE}/memo/${encodeURIComponent(activeMemoAlertId)}/approval-status`);
+        data = await res.json();
+      } catch (e) {
+        panel.classList.add('hidden');
+        return; // live backend unreachable — approval chain UI just stays hidden, same as other live-only features
+      }
+
+      if (!data.chain) {
+        panel.classList.add('hidden');
+        sendBtn.disabled = false;
+        sendBtn.textContent = 'Send for Approval';
+        return;
+      }
+
+      panel.classList.remove('hidden');
+      const badge = document.getElementById('approvalChainStatusBadge');
+      if (data.chain.status === 'approved') {
+        badge.textContent = 'FULLY APPROVED';
+        badge.className = 'text-[11px] font-mono font-bold px-2 py-0.5 rounded-full border bg-emerald-950 text-emerald-400 border-emerald-700';
+      } else if (data.chain.status === 'rejected') {
+        badge.textContent = 'REJECTED';
+        badge.className = 'text-[11px] font-mono font-bold px-2 py-0.5 rounded-full border bg-red-950 text-red-400 border-red-700';
+      } else {
+        badge.textContent = 'IN PROGRESS';
+        badge.className = 'text-[11px] font-mono font-bold px-2 py-0.5 rounded-full border bg-sky-950 text-sky-400 border-sky-700';
+      }
+
+      document.getElementById('approvalChainSteps').innerHTML = data.steps.map(s => `
+        <div class="flex items-center gap-2 text-[12.5px]">
+          <span class="w-5 h-5 rounded-full border flex items-center justify-center text-[10px] font-mono font-bold shrink-0 ${APPROVAL_STATUS_DOT_CLASS[s.status] || ''}">${APPROVAL_STATUS_DOT_CHAR[s.status] || '—'}</span>
+          <span class="text-slate-200 font-medium">${escapeHtml(s.reviewerDisplayName || s.reviewerEmail)}</span>
+          <span class="text-slate-500 font-mono text-[11px] ml-auto">${APPROVAL_STATUS_LABEL[s.status] || s.status}</span>
+        </div>
+        ${s.comment ? `<div class="text-[11.5px] text-slate-400 italic ml-7 -mt-0.5">"${escapeHtml(s.comment)}"</div>` : ''}
+      `).join('');
+
+      const currentStep = data.steps[data.chain.currentStep];
+      const resubmitRow = document.getElementById('approvalChainResubmitRow');
+      if (data.chain.status === 'pending' && currentStep && currentStep.status === 'revise_requested') {
+        resubmitRow.classList.remove('hidden');
+      } else {
+        resubmitRow.classList.add('hidden');
+      }
+
+      // A chain already in progress blocks starting a second one (the backend enforces this
+      // too — this just saves the user from hitting that 409 after filling out the picker).
+      if (data.chain.status === 'pending') {
+        sendBtn.disabled = true;
+        sendBtn.textContent = 'Approval in progress...';
+      } else {
+        sendBtn.disabled = false;
+        sendBtn.textContent = 'Send for Approval';
+      }
+    }
+
+    function openSendForApprovalModal() {
+      if (!activeMemoAlertId || !currentUser) return;
+      pendingApprovalReviewers = [];
+      const picker = document.getElementById('approvalReviewerPicker');
+      picker.innerHTML = '<option value="">+ Choose a reviewer...</option>' +
+        MOCK_USERS.filter(u => u.username !== currentUser.username)
+          .map(u => `<option value="${escapeHtml(u.username)}">${escapeHtml(u.displayName)} — ${escapeHtml(u.role || '')}</option>`).join('');
+      renderApprovalReviewerList();
+      document.getElementById('sendForApprovalModal').classList.remove('hidden');
+    }
+
+    function closeSendForApprovalModal() {
+      document.getElementById('sendForApprovalModal').classList.add('hidden');
+    }
+
+    function addApprovalReviewer() {
+      const picker = document.getElementById('approvalReviewerPicker');
+      const username = picker.value;
+      if (!username) return;
+      if (pendingApprovalReviewers.some(r => r.username === username)) {
+        showToast('That reviewer is already in the chain.', 'error');
+        return;
+      }
+      const user = MOCK_USERS.find(u => u.username === username);
+      if (!user) return;
+      pendingApprovalReviewers.push({ username: user.username, displayName: user.displayName, email: user.email });
+      picker.value = '';
+      renderApprovalReviewerList();
+    }
+
+    function removeApprovalReviewer(index) {
+      pendingApprovalReviewers.splice(index, 1);
+      renderApprovalReviewerList();
+    }
+
+    function moveApprovalReviewer(index, direction) {
+      const target = index + direction;
+      if (target < 0 || target >= pendingApprovalReviewers.length) return;
+      [pendingApprovalReviewers[index], pendingApprovalReviewers[target]] = [pendingApprovalReviewers[target], pendingApprovalReviewers[index]];
+      renderApprovalReviewerList();
+    }
+
+    function renderApprovalReviewerList() {
+      const list = document.getElementById('approvalReviewerList');
+      if (!pendingApprovalReviewers.length) {
+        list.innerHTML = '<div class="text-[12px] text-slate-500 italic py-2">No reviewers added yet.</div>';
+        return;
+      }
+      list.innerHTML = pendingApprovalReviewers.map((r, i) => `
+        <div class="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700">
+          <span class="w-5 h-5 rounded-full bg-slate-800 border border-slate-600 text-slate-300 text-[11px] font-mono font-bold flex items-center justify-center shrink-0">${i + 1}</span>
+          <span class="text-sm text-slate-200 flex-1 truncate">${escapeHtml(r.displayName)}</span>
+          <button type="button" onclick="moveApprovalReviewer(${i}, -1)" ${i === 0 ? 'disabled' : ''} class="text-slate-500 hover:text-slate-200 disabled:opacity-30 disabled:hover:text-slate-500 text-xs px-1">▲</button>
+          <button type="button" onclick="moveApprovalReviewer(${i}, 1)" ${i === pendingApprovalReviewers.length - 1 ? 'disabled' : ''} class="text-slate-500 hover:text-slate-200 disabled:opacity-30 disabled:hover:text-slate-500 text-xs px-1">▼</button>
+          <button type="button" onclick="removeApprovalReviewer(${i})" class="text-red-400 hover:text-red-300 text-xs px-1">✕</button>
+        </div>
+      `).join('');
+    }
+
+    async function submitSendForApproval() {
+      if (!pendingApprovalReviewers.length) {
+        showToast('Add at least one reviewer first.', 'error');
+        return;
+      }
+      const alert = MOCK_ALERTS.find(a => a.id === activeMemoAlertId);
+      if (!alert) return;
+      const btn = document.getElementById('btnConfirmSendForApproval');
+      btn.disabled = true;
+      btn.textContent = 'Sending...';
+      try {
+        const res = await fetch(`${LIVE_API_BASE}/memo/${encodeURIComponent(activeMemoAlertId)}/send-for-approval`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            reviewers: pendingApprovalReviewers,
+            senderUsername: currentUser.username,
+            senderDisplayName: currentUser.displayName,
+            senderEmail: currentUser.email,
+            bodyText: document.getElementById('memoBody').value,
+            cve: alert.cve, title: alert.title, riskRating: activeMemoRiskRating
+          })
+        });
+        const result = await res.json();
+        if (!res.ok) throw new Error(result.error || 'could not start the approval chain');
+        showToast(`Sent to ${pendingApprovalReviewers[0].displayName} for review.`, 'success');
+        logActivity('Threat Memo Sent for Approval', `${alert.cve} — ${pendingApprovalReviewers.length} reviewer(s), starting with ${pendingApprovalReviewers[0].displayName}`);
+        closeSendForApprovalModal();
+        renderApprovalChainPanel();
+      } catch (e) {
+        showToast(`Could not send for approval — ${e.message}`, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Send to First Reviewer';
+      }
+    }
+
+    async function resubmitApproval() {
+      if (!activeMemoAlertId) return;
+      try {
+        const res = await fetch(`${LIVE_API_BASE}/memo/${encodeURIComponent(activeMemoAlertId)}/resubmit-approval`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ bodyText: document.getElementById('memoBody').value })
+        });
+        const result = await res.json();
+        if (!res.ok) throw new Error(result.error || 'could not resubmit');
+        showToast('Resubmitted to the same reviewer.', 'success');
+        logActivity('Threat Memo Resubmitted', `${activeMemoAlertId} — sent back to the reviewer who requested changes`);
+        renderApprovalChainPanel();
+      } catch (e) {
+        showToast(`Could not resubmit — ${e.message}`, 'error');
       }
     }
 
