@@ -225,7 +225,7 @@
     </div>
 
     <!-- Right Actions -->
-    <div class="flex items-center gap-2">
+    <div class="flex items-center gap-2" id="headerRightActions">
       <button data-write-action onclick="triggerSimulation()" class="text-xs flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 transition whitespace-nowrap">
         <svg class="w-3.5 h-3.5 text-cyan-400 animate-spin shrink-0" id="simSpinner" style="display:none;" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path></svg>
         <span id="simBtnText">Zero Day Demo</span>
@@ -522,6 +522,8 @@
               <button onclick="stepSimulation(1)" class="px-2.5 py-1 hover:bg-slate-800 rounded text-slate-300" title="Next Step">⏭</button>
               <span class="px-2 text-[12px] text-slate-500 border-l border-slate-800" id="simStepIndicator">Step 1 / 5</span>
             </div>
+
+            <button onclick="openShareSimulationModal()" id="btnShareSimulation" title="Email this incident's attack path walkthrough to someone — no login required for them to view it" class="px-3 py-1.5 rounded-lg text-sm font-mono bg-gradient-to-r from-purple-600 to-cyan-600 hover:brightness-110 text-white font-semibold transition">Share Simulation</button>
           </div>
         </div>
 
@@ -1875,6 +1877,29 @@
     </div>
   </div>
 
+  <!-- SHARE SIMULATION MODAL -->
+  <div id="shareSimulationModal" class="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+    <div class="bg-[#0b0f19] border border-slate-700 w-full max-w-md rounded-2xl p-5 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <h3 class="text-base font-semibold text-white">Share Simulation</h3>
+        <button onclick="closeShareSimulationModal()" class="text-slate-400 hover:text-white">✕</button>
+      </div>
+      <p class="text-xs text-slate-400 leading-relaxed">Sends a no-login link to this incident's attack path walkthrough — anyone with the link can play the simulation. No AegisCTI account needed on their end.</p>
+      <div>
+        <label class="block text-[11px] font-mono text-slate-400 uppercase tracking-wider mb-1.5">Send to</label>
+        <input type="text" id="shareSimRecipientInput" placeholder="Type any email(s), comma-separated" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-sm text-slate-200 placeholder-slate-600 focus:outline-none focus:border-indigo-500">
+      </div>
+      <label class="flex items-center gap-2 text-sm text-slate-300 cursor-pointer">
+        <input type="checkbox" id="shareSimIncludeMemo" class="accent-indigo-500">
+        Include the Threat Memo for this incident (if one has been generated)
+      </label>
+      <div class="flex justify-end gap-2 pt-2 border-t border-slate-800">
+        <button onclick="closeShareSimulationModal()" class="px-3 py-1.5 rounded-lg text-sm bg-slate-800 text-slate-300 hover:bg-slate-700">Cancel</button>
+        <button onclick="submitShareSimulation()" id="btnConfirmShareSimulation" class="px-3.5 py-1.5 rounded-lg text-sm font-semibold bg-gradient-to-r from-purple-600 to-cyan-600 hover:brightness-110 text-white transition">Send Link</button>
+      </div>
+    </div>
+  </div>
+
   <!-- GENERIC CONFIRMATION MODAL -->
   <div id="modalOverlay" class="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
     <div class="bg-[#0b0f19] border border-slate-700 w-full max-w-md rounded-2xl p-5 shadow-2xl space-y-4">
@@ -2844,7 +2869,7 @@
     }
 
     let currentVersionMajor = 2;
-    let currentVersionMinor = 71;
+    let currentVersionMinor = 72;
     const pendingChanges = [];
 
     const AUDIT_LOG_STORAGE_KEY = 'aegisCtiDemoAuditLog_v1';
@@ -3518,6 +3543,11 @@
         `;
       }
 
+      // Anonymous shared-simulation viewers get the full read-only graph and narrative, but
+      // none of the drawer's action buttons (Generate Threat Memo, Spider Chart, etc.) — those
+      // lead into parts of the app that assume a logged-in user.
+      if (isSharedSimView) actions.innerHTML = '';
+
       syncSimulationUI(nodeId, alert);
       applyRoleRestrictions();
     }
@@ -3654,6 +3684,152 @@
       renderBlastGraph(targetAlertId, 'cve');
       goToSimStep(0);
       startAutoPlaySimulation();
+    }
+
+    // ==========================================
+    // SHARE SIMULATION (no-login Blast Radius + Threat Memo viewer)
+    // ==========================================
+    // The graph itself has no backend source of truth to read live from (buildAttackGraph()
+    // derives everything from the client-side alert object) — so sharing means snapshotting
+    // that alert object at share time, not pretending it's "live" the way the memo approval
+    // flow's content is. The Threat Memo half, when included, IS read live from the backend.
+    let isSharedSimView = false;
+
+    function openShareSimulationModal() {
+      if (!currentGraphAlertId) return;
+      document.getElementById('shareSimRecipientInput').value = '';
+      document.getElementById('shareSimIncludeMemo').checked = false;
+      document.getElementById('shareSimulationModal').classList.remove('hidden');
+    }
+
+    function closeShareSimulationModal() {
+      document.getElementById('shareSimulationModal').classList.add('hidden');
+    }
+
+    async function submitShareSimulation() {
+      const alert = MOCK_ALERTS.find(a => a.id === currentGraphAlertId);
+      if (!alert) return;
+      const raw = document.getElementById('shareSimRecipientInput').value.trim();
+      const recipients = raw.split(',').map(s => s.trim()).filter(Boolean);
+      if (!recipients.length) {
+        showToast('Add at least one recipient email first.', 'error');
+        return;
+      }
+      const badRecipient = recipients.find(r => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(r));
+      if (badRecipient) {
+        showToast(`"${badRecipient}" doesn't look like a valid email.`, 'error');
+        return;
+      }
+      const includeMemo = document.getElementById('shareSimIncludeMemo').checked;
+      const btn = document.getElementById('btnConfirmShareSimulation');
+      btn.disabled = true;
+      btn.textContent = 'Sending...';
+      try {
+        const res = await fetch(`${LIVE_API_BASE}/simulation/share`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            alertId: alert.id,
+            alertSnapshot: alert,
+            includeMemo,
+            recipients,
+            senderDisplayName: currentUser ? currentUser.displayName : undefined,
+            senderEmail: currentUser ? currentUser.email : undefined
+          })
+        });
+        const result = await res.json();
+        if (!res.ok) throw new Error(result.error || 'could not create the share link');
+        showToast(`Shared with ${recipients.join(', ')}.`, 'success');
+        logActivity('Attack Path Simulation Shared', `${alert.cve || alert.id} — sent to ${recipients.join(', ')}${includeMemo ? ' (with Threat Memo)' : ''}`);
+        closeShareSimulationModal();
+      } catch (e) {
+        showToast(`Could not share — ${e.message}`, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Send Link';
+      }
+    }
+
+    // Boot path for anyone opening a shared link — skips login entirely. Called from
+    // DOMContentLoaded before the normal session-restore path runs.
+    async function enterSharedSimulationView(token) {
+      let data;
+      try {
+        const res = await fetch(`${LIVE_API_BASE}/simulation/share/${encodeURIComponent(token)}`);
+        data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'This shared link is invalid or no longer exists.');
+      } catch (e) {
+        document.getElementById('loginGate').classList.remove('hidden');
+        const card = document.querySelector('#loginGate .login-card');
+        if (card) card.innerHTML = `
+          <div class="text-center py-6">
+            <div class="text-2xl mb-3">🔗</div>
+            <h2 class="text-white font-semibold text-base mb-1">Link invalid or expired</h2>
+            <p class="text-slate-400 text-sm">${escapeHtml(e.message)}</p>
+          </div>
+        `;
+        return;
+      }
+
+      isSharedSimView = true;
+      const alert = data.alertSnapshot;
+      MOCK_ALERTS.unshift(alert);
+      currentGraphAlertId = alert.id;
+
+      document.getElementById('loginGate').classList.add('hidden');
+      document.getElementById('appShell').classList.remove('hidden');
+      document.getElementById('sidebar').classList.add('hidden');
+
+      const headerActions = document.getElementById('headerRightActions');
+      headerActions.innerHTML = `
+        <span class="text-xs font-mono px-2.5 py-1.5 rounded-lg bg-purple-950/60 text-purple-300 border border-purple-800">
+          Shared by ${escapeHtml(data.senderDisplayName || 'a teammate')} — View Only
+        </span>
+        ${data.includeMemo ? `<button onclick="toggleSharedMemoView()" id="btnToggleSharedMemo" class="text-xs px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold transition">View Threat Memo</button>` : ''}
+      `;
+
+      document.querySelectorAll('.nav-item').forEach(el => el.style.display = 'none');
+      const shareBtn = document.getElementById('btnShareSimulation');
+      if (shareBtn) shareBtn.classList.add('hidden');
+      switchTab('graph'); // also calls populateGraphIncidentSelector() + renderBlastGraph() for us
+
+      if (data.includeMemo) {
+        sharedSimMemo = data.memo;
+        buildSharedMemoView();
+      }
+    }
+
+    let sharedSimMemo = null;
+    let sharedMemoViewShowing = false;
+
+    function buildSharedMemoView() {
+      const graphSection = document.getElementById('view-graph');
+      const div = document.createElement('div');
+      div.id = 'sharedMemoView';
+      div.className = 'hidden flex-1 flex flex-col gap-3 p-1';
+      div.innerHTML = sharedSimMemo && sharedSimMemo.bodyText ? `
+        <div class="flex items-center gap-2">
+          <span class="px-1.5 py-0.5 rounded text-[11px] font-mono font-bold border ${(RISK_RATING_META[sharedSimMemo.riskRating] || RISK_RATING_META.medium).activeClasses}">${(RISK_RATING_META[sharedSimMemo.riskRating] || RISK_RATING_META.medium).label}</span>
+          <span class="font-mono text-sm font-bold text-cyan-300">${escapeHtml(sharedSimMemo.cve || '')}</span>
+        </div>
+        <div class="flex-1 overflow-y-auto p-4 font-mono text-sm leading-relaxed text-slate-200 whitespace-pre-wrap bg-[#0d1119] border border-slate-800 rounded-xl">${escapeHtml(sharedSimMemo.bodyText)}</div>
+      ` : `
+        <div class="p-8 text-center border border-slate-800 rounded-xl bg-slate-900/20 text-slate-400 text-sm font-mono">No Threat Memo has been generated for this incident yet.</div>
+      `;
+      graphSection.appendChild(div);
+    }
+
+    function toggleSharedMemoView() {
+      const memoView = document.getElementById('sharedMemoView');
+      const btn = document.getElementById('btnToggleSharedMemo');
+      sharedMemoViewShowing = !sharedMemoViewShowing;
+      // The graph view's own children (toolbar + canvas) are every direct child of
+      // #view-graph except the memo view div appended onto the end of it.
+      Array.from(document.getElementById('view-graph').children).forEach(child => {
+        if (child.id !== 'sharedMemoView') child.classList.toggle('hidden', sharedMemoViewShowing);
+      });
+      memoView.classList.toggle('hidden', !sharedMemoViewShowing);
+      btn.textContent = sharedMemoViewShowing ? 'View Simulation' : 'View Threat Memo';
     }
 
     // ==========================================
@@ -7657,7 +7833,12 @@ Correlation Team does not perform remediation itself.
     // INITIAL LOAD
     document.addEventListener('DOMContentLoaded', () => {
       loadUsersFromStorage();
-      restoreSessionFromStorage();
+      const sharedSimToken = new URLSearchParams(window.location.search).get('share');
+      if (sharedSimToken) {
+        enterSharedSimulationView(sharedSimToken);
+      } else {
+        restoreSessionFromStorage();
+      }
       loadUserDirectoryFromBackend();
       loadAlertRulesFromStorage();
       loadAuditLogFromStorage();
