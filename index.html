@@ -908,7 +908,7 @@
         <div id="settingsPane-users" class="max-w-xl hidden">
         <div class="rounded-xl border border-slate-800 bg-slate-900/40 overflow-hidden">
           <div class="p-3 border-b border-slate-800 bg-slate-950/60 flex items-center justify-between">
-            <span class="text-sm font-semibold text-slate-200">User Setup <span class="text-[11px] text-slate-500 font-normal">(demo accounts — saved in this browser)</span></span>
+            <span class="text-sm font-semibold text-slate-200">User Setup <span id="userSetupModeCaption" class="text-[11px] text-slate-500 font-normal">(demo accounts — saved in this browser)</span></span>
           </div>
           <div class="p-4 space-y-4">
             <div id="userFormModeBanner" class="hidden text-[12px] text-cyan-300 bg-cyan-500/10 border border-cyan-500/30 rounded-lg px-3 py-2">
@@ -949,8 +949,8 @@
 
             <div class="border-t border-slate-800 pt-3 space-y-2" id="userSetupListWrap">
               <div class="flex items-center justify-between">
-                <span class="text-[12px] text-slate-500 font-mono uppercase tracking-wider">Saved Demo Accounts</span>
-                <button data-write-action onclick="resetDemoData()" class="text-[11px] px-2 py-1 rounded-md bg-slate-800 hover:bg-rose-900/60 text-slate-500 hover:text-rose-300 border border-slate-700 hover:border-rose-700/60 transition">Reset Demo Data</button>
+                <span id="userSetupListLabel" class="text-[12px] text-slate-500 font-mono uppercase tracking-wider">Saved Demo Accounts</span>
+                <button data-write-action onclick="resetDemoData()" title="Clears this browser's local fallback data only — never touches the real shared account list" class="text-[11px] px-2 py-1 rounded-md bg-slate-800 hover:bg-rose-900/60 text-slate-500 hover:text-rose-300 border border-slate-700 hover:border-rose-700/60 transition">Reset Local Data</button>
               </div>
               <div class="space-y-1.5" id="userSetupList"></div>
             </div>
@@ -2132,8 +2132,8 @@
     // Free-text search would also work here, but with a small team a dropdown of real accounts
     // keeps this a zero-typo action — you're always assigning a real user with a real email.
     function assignDropdownHtml(alert) {
-      if (!currentUser || MOCK_USERS.length === 0) return '';
-      const options = MOCK_USERS.map(u => {
+      if (!currentUser || USER_DIRECTORY.length === 0) return '';
+      const options = USER_DIRECTORY.map(u => {
         const selected = alert.assignedTo && alert.assignedTo.username === u.username ? 'selected' : '';
         return `<option value="${u.username}" ${selected}>${u.displayName}${u.username === currentUser.username ? ' (me)' : ''}</option>`;
       }).join('');
@@ -2158,7 +2158,7 @@
 
     function assignAlertToUser(alertId, username) {
       if (!username) return;
-      const user = MOCK_USERS.find(u => u.username === username);
+      const user = USER_DIRECTORY.find(u => u.username === username);
       if (!user) return;
       assignAlertTo(alertId, user);
     }
@@ -2299,7 +2299,7 @@
     // reload used to silently reset all 16 back to this file's hardcoded defaults, even
     // though the live ones (NVD/RSS, merged in below) correctly keep their real state via
     // the backend. They now default to OFF (only the real, backend-registered connectors
-    // default on), and whatever a user actually flips is persisted the same way MOCK_USERS
+    // default on), and whatever a user actually flips is persisted the same way USER_DIRECTORY
     // is — so "Active Only" reflects what's genuinely in use, not a decorative preset.
     const CONNECTOR_STATE_STORAGE_KEY = 'aegisCtiDemoConnectorState_v1';
 
@@ -2344,13 +2344,37 @@
     const USERS_STORAGE_KEY = 'aegisCtiDemoUsers_v1';
     const SESSION_STORAGE_KEY = 'aegisCtiDemoSession_v1';
 
-    const MOCK_USERS = [
+    // Local-only, browser-stored fallback — used ONLY when the real backend is unreachable
+    // (the public GitHub Pages demo has no backend at all, and the private instance falls back
+    // here too if the API hiccups). Everywhere else in the app reads from USER_DIRECTORY below,
+    // which points at the real shared account list once the backend responds.
+    const FALLBACK_LOCAL_USERS = [
       { username: 'admin', password: 'ChangeMe123!', displayName: 'Matthew Buggs', role: 'Admin', email: 'admin@aegissecure.net' }
     ];
+    let USER_DIRECTORY = FALLBACK_LOCAL_USERS;
+    let userDirectoryIsLive = false;
     let currentUser = null;
 
+    // Pulls the real, shared account list from the backend (GET /api/users — never includes
+    // password hashes). On any failure — unreachable backend, the no-backend public demo, a
+    // network hiccup — USER_DIRECTORY just stays pointed at the local fallback above, so every
+    // picker/dropdown that reads USER_DIRECTORY keeps working exactly as it always has.
+    async function loadUserDirectoryFromBackend() {
+      try {
+        const res = await fetch(`${LIVE_API_BASE}/users`);
+        if (!res.ok) throw new Error('bad status');
+        const remote = await res.json();
+        if (Array.isArray(remote)) {
+          USER_DIRECTORY = remote;
+          userDirectoryIsLive = true;
+        }
+      } catch (e) {
+        userDirectoryIsLive = false; // live backend unreachable — local fallback list stays active
+      }
+    }
+
     function saveUsersToStorage() {
-      try { localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(MOCK_USERS)); } catch (e) { /* storage unavailable — demo still works in-memory */ }
+      try { localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(FALLBACK_LOCAL_USERS)); } catch (e) { /* storage unavailable — demo still works in-memory */ }
     }
 
     function loadUsersFromStorage() {
@@ -2359,25 +2383,33 @@
         if (!raw) return;
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed) && parsed.length) {
-          MOCK_USERS.length = 0;
-          parsed.forEach(u => MOCK_USERS.push(u));
+          FALLBACK_LOCAL_USERS.length = 0;
+          parsed.forEach(u => FALLBACK_LOCAL_USERS.push(u));
         }
       } catch (e) { /* ignore corrupt/blocked storage, fall back to seeded account */ }
     }
 
+    // Stores the full (password-free) user snapshot rather than just a username, so restoring
+    // a session never depends on USER_DIRECTORY having finished loading from the backend yet.
     function saveSessionToStorage() {
       try {
-        if (currentUser) localStorage.setItem(SESSION_STORAGE_KEY, currentUser.username);
-        else localStorage.removeItem(SESSION_STORAGE_KEY);
+        if (currentUser) {
+          localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify({
+            username: currentUser.username, displayName: currentUser.displayName,
+            role: currentUser.role, email: currentUser.email
+          }));
+        } else {
+          localStorage.removeItem(SESSION_STORAGE_KEY);
+        }
       } catch (e) { /* ignore */ }
     }
 
     function restoreSessionFromStorage() {
       try {
-        const username = localStorage.getItem(SESSION_STORAGE_KEY);
-        if (!username) return false;
-        const match = MOCK_USERS.find(u => u.username === username);
-        if (!match) return false;
+        const raw = localStorage.getItem(SESSION_STORAGE_KEY);
+        if (!raw) return false;
+        const match = JSON.parse(raw);
+        if (!match || !match.username) return false;
         enterApp(match, false);
         return true;
       } catch (e) { return false; }
@@ -2578,13 +2610,41 @@
       if (banner) banner.classList.toggle('hidden', !readOnly);
     }
 
-    function attemptLogin(event) {
+    async function attemptLogin(event) {
       event.preventDefault();
       const username = document.getElementById('loginUsernameInput').value.trim();
       const password = document.getElementById('loginPasswordInput').value;
       const errorBox = document.getElementById('loginErrorMsg');
+      const submitBtn = event.target.querySelector('button[type="submit"]');
+      if (submitBtn) submitBtn.disabled = true;
 
-      const match = MOCK_USERS.find(u => u.username.toLowerCase() === username.toLowerCase() && u.password === password);
+      // Real accounts live on the backend now — try that first so the same login works no
+      // matter which device/browser you're on. Only fall back to the local-only seeded demo
+      // accounts (FALLBACK_LOCAL_USERS) when the backend itself can't be reached at all, e.g.
+      // the public no-backend demo, or this instance's API being briefly unreachable.
+      let match = null;
+      let backendReachable = true;
+      try {
+        const res = await fetch(`${LIVE_API_BASE}/login`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username, password })
+        });
+        if (res.ok) {
+          match = await res.json();
+        } else if (res.status !== 401) {
+          backendReachable = false;
+        }
+      } catch (e) {
+        backendReachable = false;
+      }
+
+      if (!match && !backendReachable) {
+        match = FALLBACK_LOCAL_USERS.find(u => u.username.toLowerCase() === username.toLowerCase() && u.password === password);
+      }
+
+      if (submitBtn) submitBtn.disabled = false;
+
       if (!match) {
         errorBox.textContent = 'Invalid username or password.';
         errorBox.classList.remove('hidden');
@@ -2606,7 +2666,7 @@
 
     let editingUsername = null;
 
-    function createMockUser(event) {
+    async function createMockUser(event) {
       event.preventDefault();
       const displayName = document.getElementById('newUserDisplayName').value.trim();
       const role = document.getElementById('newUserRole').value;
@@ -2628,47 +2688,81 @@
         return;
       }
 
-      const editingUser = editingUsername ? MOCK_USERS.find(u => u.username === editingUsername) : null;
-      const usernameTaken = MOCK_USERS.some(u => u !== editingUser && u.username.toLowerCase() === username.toLowerCase());
+      const editingUser = editingUsername ? USER_DIRECTORY.find(u => u.username === editingUsername) : null;
+      const usernameTaken = USER_DIRECTORY.some(u => u !== editingUser && u.username.toLowerCase() === username.toLowerCase());
       if (usernameTaken) {
         errorBox.textContent = `Username "${username}" is already taken.`;
         errorBox.classList.remove('hidden');
         return;
       }
 
-      errorBox.classList.add('hidden');
+      const renamingUsername = editingUser && editingUsername !== username;
+      if (userDirectoryIsLive && renamingUsername && !password) {
+        errorBox.textContent = 'Enter a password when changing the username — accounts can\'t be renamed without one.';
+        errorBox.classList.remove('hidden');
+        return;
+      }
 
-      if (editingUser) {
-        const wasCurrentUser = currentUser === editingUser;
-        editingUser.displayName = displayName;
-        editingUser.role = role;
-        editingUser.username = username;
-        if (password) editingUser.password = password; // blank = keep the existing password
-        editingUser.email = email;
-        if (wasCurrentUser) {
+      errorBox.classList.add('hidden');
+      const submitBtn = document.getElementById('userFormSubmitBtn');
+      submitBtn.disabled = true;
+
+      try {
+        if (userDirectoryIsLive) {
+          const res = await fetch(`${LIVE_API_BASE}/users`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ username, password: password || undefined, displayName, role, email })
+          });
+          const result = await res.json();
+          if (!res.ok) throw new Error(result.error || 'could not save this account');
+          // The backend upserts by username — renaming one means recreating under the new key,
+          // so the old row only gets dropped once we know the new one saved successfully.
+          if (renamingUsername) await fetch(`${LIVE_API_BASE}/users/${encodeURIComponent(editingUsername)}`, { method: 'DELETE' });
+          await loadUserDirectoryFromBackend();
+        } else {
+          if (editingUser) {
+            editingUser.displayName = displayName;
+            editingUser.role = role;
+            editingUser.username = username;
+            if (password) editingUser.password = password; // blank = keep the existing password
+            editingUser.email = email;
+          } else {
+            FALLBACK_LOCAL_USERS.push({ username, password, displayName, role, email });
+          }
+          saveUsersToStorage();
+        }
+
+        if (editingUser && currentUser && currentUser.username === editingUsername) {
+          currentUser = USER_DIRECTORY.find(u => u.username === username) || currentUser;
           document.getElementById('headerUserAvatar').textContent = initials(currentUser.displayName);
           document.getElementById('headerUserName').textContent = currentUser.displayName;
           document.getElementById('headerUserRole').textContent = currentUser.role;
           saveSessionToStorage();
         }
-        saveUsersToStorage();
-        cancelEditMockUser();
-        renderSettingsPanel();
-        showToast(`Account "${displayName}" updated.`, 'success');
-      } else {
-        MOCK_USERS.push({ username, password, displayName, role, email });
-        saveUsersToStorage();
-        document.getElementById('newUserDisplayName').value = '';
-        document.getElementById('newUserUsername').value = '';
-        document.getElementById('newUserPassword').value = '';
-        document.getElementById('newUserEmail').value = '';
-        renderUserSetupList();
-        showToast(`Account "${displayName}" created.`, 'success');
+
+        if (editingUser) {
+          cancelEditMockUser();
+          renderSettingsPanel();
+          showToast(`Account "${displayName}" updated.`, 'success');
+        } else {
+          document.getElementById('newUserDisplayName').value = '';
+          document.getElementById('newUserUsername').value = '';
+          document.getElementById('newUserPassword').value = '';
+          document.getElementById('newUserEmail').value = '';
+          renderUserSetupList();
+          showToast(`Account "${displayName}" created.`, 'success');
+        }
+      } catch (e) {
+        errorBox.textContent = e.message || 'Could not save this account.';
+        errorBox.classList.remove('hidden');
+      } finally {
+        submitBtn.disabled = false;
       }
     }
 
     function editMockUser(username) {
-      const user = MOCK_USERS.find(u => u.username === username);
+      const user = USER_DIRECTORY.find(u => u.username === username);
       if (!user) return;
       editingUsername = username;
       document.getElementById('newUserDisplayName').value = user.displayName;
@@ -2701,23 +2795,36 @@
       renderUserSetupList();
     }
 
-    function removeMockUser(username) {
+    async function removeMockUser(username) {
       if (currentUser && currentUser.username === username) {
         showMockModal('Cannot Remove', 'You cannot remove the account you are currently logged in as.');
         return;
       }
       if (editingUsername === username) cancelEditMockUser();
-      const idx = MOCK_USERS.findIndex(u => u.username === username);
-      if (idx !== -1) MOCK_USERS.splice(idx, 1);
-      saveUsersToStorage();
-      renderUserSetupList();
-      showToast('Account removed.', 'success');
+      try {
+        if (userDirectoryIsLive) {
+          await fetch(`${LIVE_API_BASE}/users/${encodeURIComponent(username)}`, { method: 'DELETE' });
+          await loadUserDirectoryFromBackend();
+        } else {
+          const idx = FALLBACK_LOCAL_USERS.findIndex(u => u.username === username);
+          if (idx !== -1) FALLBACK_LOCAL_USERS.splice(idx, 1);
+          saveUsersToStorage();
+        }
+        renderUserSetupList();
+        showToast('Account removed.', 'success');
+      } catch (e) {
+        showToast(`Could not remove account — ${e.message}`, 'error');
+      }
     }
 
     function renderUserSetupList() {
       const wrap = document.getElementById('userSetupList');
       if (!wrap) return;
-      wrap.innerHTML = MOCK_USERS.map(u => `
+      const caption = document.getElementById('userSetupModeCaption');
+      if (caption) caption.textContent = userDirectoryIsLive ? '(real accounts — shared across every device)' : '(demo accounts — saved in this browser, live backend unreachable)';
+      const listLabel = document.getElementById('userSetupListLabel');
+      if (listLabel) listLabel.textContent = userDirectoryIsLive ? 'Shared Accounts' : 'Saved Demo Accounts';
+      wrap.innerHTML = USER_DIRECTORY.map(u => `
         <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-slate-950/60 border border-slate-800">
           <div class="flex items-center gap-2 min-w-0">
             <div class="h-6 w-6 shrink-0 rounded-full bg-slate-800 border border-slate-700 flex items-center justify-center text-[11px] font-mono font-bold text-cyan-300">${initials(u.displayName)}</div>
@@ -2737,7 +2844,7 @@
     }
 
     let currentVersionMajor = 2;
-    let currentVersionMinor = 69;
+    let currentVersionMinor = 70;
     const pendingChanges = [];
 
     const AUDIT_LOG_STORAGE_KEY = 'aegisCtiDemoAuditLog_v1';
@@ -4856,9 +4963,9 @@
     }
 
     function newsAssignDropdownHtml(n) {
-      if (!currentUser || MOCK_USERS.length === 0) return '';
+      if (!currentUser || USER_DIRECTORY.length === 0) return '';
       const token = newsToken(n.link);
-      const options = MOCK_USERS.map(u => {
+      const options = USER_DIRECTORY.map(u => {
         const selected = n.assignedTo && n.assignedTo.username === u.username ? 'selected' : '';
         return `<option value="${u.username}" ${selected}>${u.displayName}${u.username === currentUser.username ? ' (me)' : ''}</option>`;
       }).join('');
@@ -5148,7 +5255,7 @@
 
     function assignNewsItemToUser(token, username) {
       if (!username) return;
-      const user = MOCK_USERS.find(u => u.username === username);
+      const user = USER_DIRECTORY.find(u => u.username === username);
       if (!user) return;
       assignNewsItemTo(token, user);
     }
@@ -6052,15 +6159,16 @@
         <div class="flex justify-between"><span class="text-slate-400">Active Connectors</span><span class="text-emerald-300">${MOCK_CONNECTORS.filter(c => c.enabled).length} / ${MOCK_CONNECTORS.length}</span></div>
         <div class="flex justify-between"><span class="text-slate-400">Subscribed Feeds</span><span class="text-emerald-300">${MOCK_FEEDS.filter(f => f.enabled).length} / ${MOCK_FEEDS.length}</span></div>
         <div class="flex justify-between"><span class="text-slate-400">Memos in Archive</span><span class="text-indigo-300">${memoArchive.length}</span></div>
-        <div class="flex justify-between gap-4"><span class="text-slate-400 shrink-0">Authentication</span><span class="text-amber-300 text-right">Static demo login, saved to this browser (no SSO yet)</span></div>
+        <div class="flex justify-between gap-4"><span class="text-slate-400 shrink-0">Authentication</span><span class="${userDirectoryIsLive ? 'text-emerald-300' : 'text-amber-300'} text-right">${userDirectoryIsLive ? 'Real accounts, shared across every device (no SSO yet)' : 'Static demo login, saved to this browser only — live backend unreachable'}</span></div>
         <div class="flex justify-between gap-4"><span class="text-slate-400 shrink-0">Signed In As</span><span class="text-cyan-300 text-right">${currentUser ? `${currentUser.displayName} (${currentUser.role})` : '—'}</span></div>
-        <div class="flex justify-between gap-4"><span class="text-slate-400 shrink-0">Saved Demo Accounts</span><span class="text-emerald-300 text-right">${MOCK_USERS.length}</span></div>
+        <div class="flex justify-between gap-4"><span class="text-slate-400 shrink-0">${userDirectoryIsLive ? 'Shared Accounts' : 'Saved Demo Accounts'}</span><span class="text-emerald-300 text-right">${USER_DIRECTORY.length}</span></div>
         <div class="flex justify-between gap-4"><span class="text-slate-400 shrink-0">Active Alert Rules</span><span class="text-emerald-300 text-right">${MOCK_ALERT_RULES.length}</span></div>
         <div class="flex justify-between gap-4"><span class="text-slate-400 shrink-0">Audit Log Entries</span><span class="text-emerald-300 text-right">${auditLog.length}</span></div>
         <div class="flex justify-between gap-4"><span class="text-slate-400 shrink-0">Server Memory</span><span id="sysStatusMemory" class="text-slate-500 text-right">Loading…</span></div>
         <div class="flex justify-between gap-4"><span class="text-slate-400 shrink-0">Server Storage</span><span id="sysStatusDisk" class="text-slate-500 text-right">Loading…</span></div>
       `;
       renderUserSetupList();
+      loadUserDirectoryFromBackend().then(renderUserSetupList);
       renderAlertRuleList();
       const auditFilterInput = document.getElementById('auditLogFilter');
       if (auditFilterInput) auditFilterInput.value = '';
@@ -6375,7 +6483,7 @@ OWNING TEAM:       ${alert.owningTeam || 'Unassigned'}  (action required)`
     function renderMemoRecipientOptions() {
       const quickPick = document.getElementById('memoRecipientQuickPick');
       quickPick.innerHTML = '<option value="">+ Quick pick...</option>' +
-        MOCK_USERS.map(u => `<option value="${u.email}">${u.displayName} (${u.role})</option>`).join('');
+        USER_DIRECTORY.map(u => `<option value="${u.email}">${u.displayName} (${u.role})</option>`).join('');
     }
 
     // Quick-pick is a helper, not the field itself — it ADDS the chosen user's email into the
@@ -6420,7 +6528,7 @@ OWNING TEAM:       ${alert.owningTeam || 'Unassigned'}  (action required)`
       renderMemoRecipientOptions();
       const suggestion = suggestMemoRecipientsForAlert(alert);
       const recipientInput = document.getElementById('memoRecipientInput');
-      const matchedUser = suggestion.recipients && MOCK_USERS.find(u => suggestion.recipients.includes(u.email));
+      const matchedUser = suggestion.recipients && USER_DIRECTORY.find(u => suggestion.recipients.includes(u.email));
       recipientInput.value = matchedUser ? matchedUser.email : (alert.assignedTo ? alert.assignedTo.email : '');
       document.getElementById('memoRecipientHint').textContent = matchedUser
         ? `Suggested ${suggestion.source} — type over it or add more, comma-separated`
@@ -6897,7 +7005,7 @@ Correlation Team does not perform remediation itself.
         const result = await res.json();
         if (!res.ok) throw new Error(result.error || 'send failed');
 
-        const recipientLabel = toTokens.map(t => (MOCK_USERS.find(u => u.email === t) || {}).displayName || t).join(', ');
+        const recipientLabel = toTokens.map(t => (USER_DIRECTORY.find(u => u.email === t) || {}).displayName || t).join(', ');
         status.textContent = `Sent to ${recipientLabel} via AegisCTI.`;
         showToast(`Threat memo sent to ${recipientLabel}.`, 'success');
         logActivity('Threat Memo Emailed', `${alert.cve} — sent to ${recipientLabel} (${RISK_RATING_META[activeMemoRiskRating].label})`);
@@ -7000,7 +7108,7 @@ Correlation Team does not perform remediation itself.
       pendingApprovalReviewers = [];
       const picker = document.getElementById('approvalReviewerPicker');
       picker.innerHTML = '<option value="">+ Choose a reviewer...</option>' +
-        MOCK_USERS.filter(u => u.username !== currentUser.username)
+        USER_DIRECTORY.filter(u => u.username !== currentUser.username)
           .map(u => `<option value="${escapeHtml(u.username)}">${escapeHtml(u.displayName)} — ${escapeHtml(u.role || '')}</option>`).join('');
       renderApprovalReviewerList();
       document.getElementById('sendForApprovalModal').classList.remove('hidden');
@@ -7018,7 +7126,7 @@ Correlation Team does not perform remediation itself.
         showToast('That reviewer is already in the chain.', 'error');
         return;
       }
-      const user = MOCK_USERS.find(u => u.username === username);
+      const user = USER_DIRECTORY.find(u => u.username === username);
       if (!user) return;
       pendingApprovalReviewers.push({ username: user.username, displayName: user.displayName, email: user.email });
       picker.value = '';
@@ -7411,7 +7519,7 @@ Correlation Team does not perform remediation itself.
 
     // SIMULATION ENGINE (Interactive 0-day drop)
     function pickDemoInvestigator() {
-      return MOCK_USERS.find(u => !u.role.includes('Read-Only')) || MOCK_USERS[0] || null;
+      return USER_DIRECTORY.find(u => !u.role.includes('Read-Only')) || USER_DIRECTORY[0] || null;
     }
 
     function triggerSimulation() {
@@ -7522,6 +7630,7 @@ Correlation Team does not perform remediation itself.
     document.addEventListener('DOMContentLoaded', () => {
       loadUsersFromStorage();
       restoreSessionFromStorage();
+      loadUserDirectoryFromBackend();
       loadAlertRulesFromStorage();
       loadAuditLogFromStorage();
       loadConnectorStateFromStorage();
