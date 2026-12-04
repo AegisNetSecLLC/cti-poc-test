@@ -2844,7 +2844,7 @@
     }
 
     let currentVersionMajor = 2;
-    let currentVersionMinor = 70;
+    let currentVersionMinor = 71;
     const pendingChanges = [];
 
     const AUDIT_LOG_STORAGE_KEY = 'aegisCtiDemoAuditLog_v1';
@@ -5964,6 +5964,7 @@
               <div class="flex items-center gap-2 flex-wrap">
                 <span class="px-1.5 py-0.5 rounded text-[11px] font-mono font-bold border ${meta.activeClasses}">${meta.label}</span>
                 <span class="font-mono text-sm font-bold text-cyan-300">${entry.cve}</span>
+                <span id="memoApprovalBadge-${entry.alertId}"></span>
               </div>
               <div class="text-sm text-slate-200">${entry.title}</div>
               <div class="text-[11px] text-slate-500 font-mono">${timeAgo(entry.lastTouched)}${entry.recipients ? ` &middot; To: ${entry.recipients}` : ''}</div>
@@ -5975,6 +5976,33 @@
           </div>
         `;
       }).join('');
+
+      refreshMemoArchiveApprovalBadges();
+    }
+
+    const MEMO_ARCHIVE_APPROVAL_BADGE = {
+      pending: { label: 'APPROVAL IN PROGRESS', classes: 'bg-sky-950 text-sky-400 border-sky-700' },
+      approved: { label: 'FULLY APPROVED', classes: 'bg-emerald-950 text-emerald-400 border-emerald-700' },
+      rejected: { label: 'REJECTED', classes: 'bg-red-950 text-red-400 border-red-700' },
+      cancelled: { label: 'APPROVAL CANCELLED', classes: 'bg-slate-800 text-slate-400 border-slate-600' }
+    };
+
+    // Each archive card's approval bubble is fetched independently and patched in once its
+    // request resolves, rather than blocking the whole list on every memo's status — the
+    // archive renders instantly either way, and bubbles pop in a beat later.
+    function refreshMemoArchiveApprovalBadges() {
+      memoArchive.forEach(entry => {
+        fetch(`${LIVE_API_BASE}/memo/${encodeURIComponent(entry.alertId)}/approval-status`)
+          .then(res => res.json())
+          .then(data => {
+            const el = document.getElementById(`memoApprovalBadge-${entry.alertId}`);
+            if (!el || !data.chain) return; // no chain ever started for this memo — leave the card clean
+            const badge = MEMO_ARCHIVE_APPROVAL_BADGE[data.chain.status];
+            if (!badge) return;
+            el.innerHTML = `<span class="px-1.5 py-0.5 rounded-full text-[10px] font-mono font-bold border ${badge.classes}">${badge.label}</span>`;
+          })
+          .catch(() => { /* live backend unreachable — archive still works, just without badges */ });
+      });
     }
 
     function reopenArchivedMemo(alertId, riskRating) {
