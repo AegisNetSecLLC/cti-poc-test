@@ -2869,7 +2869,7 @@
     }
 
     let currentVersionMajor = 2;
-    let currentVersionMinor = 73;
+    let currentVersionMinor = 74;
     const pendingChanges = [];
 
     const AUDIT_LOG_STORAGE_KEY = 'aegisCtiDemoAuditLog_v1';
@@ -6112,7 +6112,7 @@
       } catch (e) { /* live backend unreachable — archive stays empty on the public demo */ }
     }
 
-    function logMemoArchiveEntry(alertId, riskRating, recipients) {
+    function logMemoArchiveEntry(alertId, riskRating, recipients, bodyText) {
       const alert = MOCK_ALERTS.find(a => a.id === alertId);
       if (!alert) return;
       const existing = memoArchive.find(m => m.alertId === alertId);
@@ -6128,7 +6128,10 @@
       fetch(`${LIVE_API_BASE}/memos`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ alertId: alertId, cve: alert.cve, title: alert.title, riskRating: riskRating, recipients: recipients || '' })
+        // bodyText is only passed by callers that actually have real memo text to save (e.g. the
+        // Zero Day Demo's auto-drafted memo); other callers omit it, and the backend's COALESCE
+        // on body_text means that never wipes out whatever's already saved for this alert.
+        body: JSON.stringify({ alertId: alertId, cve: alert.cve, title: alert.title, riskRating: riskRating, recipients: recipients || '', bodyText: bodyText || undefined })
       }).catch(() => { /* live backend unreachable — archive still works for this session */ });
     }
 
@@ -7825,6 +7828,15 @@ Correlation Team does not perform remediation itself.
         populateGraphIncidentSelector();
         logActivity('Zero Day Demo Triggered', `${newAlert.cve} — assigned to ${investigator ? investigator.displayName : 'unassigned'}`);
         updateDocumentTitle();
+
+        // Auto-draft a real Threat Memo for the simulated incident — same template/builder logic
+        // as a manually-built one, using the rich threat detail already baked into newAlert above.
+        // Never sent to anyone (recipients left blank); just saved to the archive so "Zero Day
+        // Demo" shows the platform's full capability end-to-end, including Share Simulation's
+        // "Include the Threat Memo" option actually having something real to include.
+        const demoRiskRating = 'critical';
+        const demoMemoText = buildMemoText(newAlert, demoRiskRating, MEMO_SECTION_DEFAULTS);
+        logMemoArchiveEntry(newAlert.id, demoRiskRating, '', demoMemoText);
 
         const alertsContainer = document.getElementById('alertsContainer');
         if (alertsContainer.firstElementChild) flashNewItem(alertsContainer.firstElementChild);
