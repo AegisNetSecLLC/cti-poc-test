@@ -2869,7 +2869,7 @@
     }
 
     let currentVersionMajor = 2;
-    let currentVersionMinor = 72;
+    let currentVersionMinor = 73;
     const pendingChanges = [];
 
     const AUDIT_LOG_STORAGE_KEY = 'aegisCtiDemoAuditLog_v1';
@@ -3385,6 +3385,13 @@
 
       const defaultFocus = nodesById[focusEntity] ? focusEntity : (nodesById['cve'] ? 'cve' : order[0]);
       showDynamicNodeDetails(defaultFocus);
+
+      // showDynamicNodeDetails() -> syncSimulationUI() just moved the step counter / highlight
+      // ring / caption banner to match whichever node's detail panel we defaulted to (usually
+      // the CVE, which often isn't step 1 of the chain). The drawer is fine showing CVE facts
+      // first, but the simulation itself — portal or shared view alike — should always start
+      // at the actual first step, so re-sync those three back to order[0] right after.
+      syncSimulationUI(order[0], alert);
 
       graphScale = 1;
       graphPanX = -60;
