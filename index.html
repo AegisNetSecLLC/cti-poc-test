@@ -2869,7 +2869,7 @@
     }
 
     let currentVersionMajor = 2;
-    let currentVersionMinor = 74;
+    let currentVersionMinor = 75;
     const pendingChanges = [];
 
     const AUDIT_LOG_STORAGE_KEY = 'aegisCtiDemoAuditLog_v1';
@@ -6216,8 +6216,8 @@
     const ROADMAP_ITEMS = [
       {
         title: 'Threat Memo approval workflow',
-        status: 'backend',
-        detail: 'Memo stored & reachable in the portal → "Send for Approval" emails designated personnel a link → they approve or request revisions → status reports back into the portal. The real datastore this needed now exists — the Memo Archive itself moved off localStorage onto a real backend table (see the memo export item below) — so what remains is purely the approval-state workflow (pending/approved/revision-requested) and the approval-link email, not infrastructure.'
+        status: 'shipped',
+        detail: 'Live, not an idea anymore. "Send for Approval" picks an ordered chain of reviewers — only the current one is ever emailed, via a single-use no-login link (deliberately not a one-click GET, so an email security scanner pre-fetching the link can\'t silently "decide" it). Approve advances to the next reviewer or finishes the chain; Revise pauses it at the same reviewer without losing their place in line; Reject or the sender\'s own Cancel ends it outright. The sender gets an email after every decision. The review page always renders the memo\'s current content live from the backend, never a frozen snapshot from when it was sent — editing the memo after sending is picked up automatically. The memo builder and Memo Archive both show a live approval-chain status bubble (in progress / fully approved / rejected / cancelled).'
       },
       {
         title: 'Scheduled email digest (CVEs + critical news)',
@@ -6318,6 +6318,11 @@
         title: 'Ongoing cosmetic / UX polish',
         status: 'idea',
         detail: 'General layout, spacing, and readability passes as we keep tuning the demo — catch-all for the smaller visual tweaks that come up along the way.'
+      },
+      {
+        title: 'Public installer — guided setup wizard',
+        status: 'idea',
+        detail: 'The public, white-label "custom-cti-platform" repo (a full deployment guide + the real, generically-rebranded code — server, frontend, reviewer page) already exists and is versioned independently of this app. The next step under discussion: a small CLI or local web wizard, run once on a fresh server, that prompts for domain, email provider keys, AI provider choice, etc. and generates the .env/systemd unit for you, instead of hand-editing config files from the docs. Agreed shape so far: email and AI provider setup are genuinely skippable (both already degrade cleanly when unset — the wizard can let someone skip and re-run that step later); the domain/DNS/Cloudflare Tunnel step is not skippable in the same sense, since without it the instance isn\'t reachable from anywhere but the server itself — if deferred, the wizard should say so explicitly ("local-only, not publicly reachable yet") rather than pretending it was skipped like an optional step. The nameserver delegation + Cloudflare account itself can never be automated regardless — that always needs the person logged into their own registrar/Cloudflare dashboard by hand.'
       }
     ];
 
