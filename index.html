@@ -216,7 +216,7 @@
     /* Q2 — card and row borders. slate-800 (#1e293b) is only 1.36:1 against the page, so
        cards dissolved into the background. #2d3b52 still reads as a quiet hairline. */
     html body .border-slate-800 { border-color: #2d3b52; }
-    html body [class*="border-slate-800/"] { border-color: rgba(45, 59, 82, 0.8); }
+    html body [class^="border-slate-800/"], html body [class*=" border-slate-800/"] { border-color: rgba(45, 59, 82, 0.8); }
 
     /* Q3 — room under the content so the floating Ask T button (fixed, bottom:22px,
        ~48px tall) never sits on top of the last row's CVSS score / expand chevron. */
@@ -244,14 +244,15 @@
        theme is completely untouched when the class is absent.
        ========================================== */
 
-    /* Surfaces: flat and solid. See-through cards and the ambient glow lower contrast. */
+    /* Surfaces: flat and solid. See-through cards and the ambient glow lower contrast.
+       ^= / " x" selectors so hover:bg-slate-800/50 etc. are not caught. */
     html:where(.theme-hc) body { background: #000; background-image: none; }
     html:where(.theme-hc) body .grid-pattern { background-image: none; }
     html:where(.theme-hc) body main, html:where(.theme-hc) body .bg-\[\#07090e\] { background-color: #000; }
     html:where(.theme-hc) body .bg-\[\#090d16\], html:where(.theme-hc) body .bg-\[\#0b0f19\], html:where(.theme-hc) body .bg-\[\#0d1119\] { background-color: #05070c; }
-    html:where(.theme-hc) body [class*="bg-slate-900/"], html:where(.theme-hc) body .bg-slate-900 { background-color: #0b1220; }
-    html:where(.theme-hc) body [class*="bg-slate-950/"], html:where(.theme-hc) body .bg-slate-950 { background-color: #02040a; background-image: none; }
-    html:where(.theme-hc) body [class*="bg-slate-800/"] { background-color: #1e293b; }
+    html:where(.theme-hc) body [class^="bg-slate-900/"], html:where(.theme-hc) body [class*=" bg-slate-900/"], html:where(.theme-hc) body .bg-slate-900 { background-color: #0b1220; }
+    html:where(.theme-hc) body [class^="bg-slate-950/"], html:where(.theme-hc) body [class*=" bg-slate-950/"], html:where(.theme-hc) body .bg-slate-950 { background-color: #02040a; background-image: none; }
+    html:where(.theme-hc) body [class^="bg-slate-800/"], html:where(.theme-hc) body [class*=" bg-slate-800/"] { background-color: #1e293b; }
 
     /* Text: every gray step moves to near-white (13–17:1), keeping a small hierarchy. */
     html:where(.theme-hc) body .text-slate-300 { color: #f8fafc; }
@@ -269,8 +270,8 @@
 
     /* Borders: clearly visible outlines on every card, row, input and pill. The ^= / " x"
        selectors match whole class names only, so focus:border-cyan-500 etc. are not caught. */
-    html:where(.theme-hc) body .border-slate-800, html:where(.theme-hc) body [class*="border-slate-800/"] { border-color: #64748b; }
-    html:where(.theme-hc) body .border-slate-700, html:where(.theme-hc) body [class*="border-slate-700/"] { border-color: #94a3b8; }
+    html:where(.theme-hc) body .border-slate-800, html:where(.theme-hc) body [class^="border-slate-800/"], html:where(.theme-hc) body [class*=" border-slate-800/"] { border-color: #64748b; }
+    html:where(.theme-hc) body .border-slate-700, html:where(.theme-hc) body [class^="border-slate-700/"], html:where(.theme-hc) body [class*=" border-slate-700/"] { border-color: #94a3b8; }
     html:where(.theme-hc) body [class^="border-cyan-"], html:where(.theme-hc) body [class*=" border-cyan-"] { border-color: #22d3ee; }
     html:where(.theme-hc) body [class^="border-rose-"], html:where(.theme-hc) body [class*=" border-rose-"] { border-color: #fb7185; }
     html:where(.theme-hc) body [class^="border-amber-"], html:where(.theme-hc) body [class*=" border-amber-"] { border-color: #fbbf24; }
@@ -392,9 +393,11 @@
             </button>
           </div>
           <nav class="space-y-1">
-            <button onclick="switchTab('overview')" id="nav-overview" class="nav-item w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium text-slate-400 hover:text-slate-200 hover:bg-slate-800/40 transition">
-              <svg class="w-4 h-4 text-slate-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l9-9 9 9M5 10v10a1 1 0 001 1h3m10-11v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
-              <span class="nav-label">Home</span>
+            <button onclick="switchTab('overview')" id="nav-overview" class="nav-item w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm font-medium text-slate-400 hover:text-slate-200 hover:bg-slate-800/40 transition">
+              <span class="flex items-center gap-2.5">
+                <svg class="w-4 h-4 text-slate-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l9-9 9 9M5 10v10a1 1 0 001 1h3m10-11v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
+                <span class="nav-label">Home</span>
+              </span>
             </button>
 
             <div class="nav-group-label px-2 pt-4 pb-1 text-[10px] font-semibold text-slate-600 tracking-widest uppercase font-mono">Monitor</div>
